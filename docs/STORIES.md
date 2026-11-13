@@ -1,0 +1,86 @@
+# Stories
+
+## M1 Core loop
+
+### S-001 Choose a library folder
+As the user, I choose the folder holding my videos and see its playable files.
+Screens: videos-empty, videos-library
+Acceptance:
+- [manual] Choose a folder and see supported video files in it and its subfolders.
+- [manual] Quit and reopen; the folder remains selected and videos reappear.
+UX:
+- Flow: Choose Library Folder… -> pick a folder -> video list appears; Cancel leaves the current library in place.
+- Surface: system folder picker from the empty state, toolbar, or Settings.
+- States: empty "Choose a Library Folder"; inaccessible folder offers "Choose Library Folder…".
+- Words: "Library Folder", "Choose Library Folder…", "Refresh Library".
+- Access: folder controls have text labels and work from the keyboard.
+Status: doing
+
+### S-002 Play a video
+As the user, I select a video and play, pause, and seek through it.
+Screens: videos-library
+Depends: S-001
+Acceptance:
+- [manual] Selecting a video shows its name and an AVKit player with playback controls.
+- [manual] Seeking changes the current time used by timestamp capture.
+UX:
+- Flow: select a video -> play or seek -> current time updates.
+- Surface: video detail beside the library list.
+- States: empty selection explains how to start; unsupported files are omitted from the list.
+- Words: "Select a Video", "Current Time".
+- Access: native player controls support keyboard and accessibility.
+Status: doing
+
+### S-003 Save a named clip
+As the user, I capture Start and End from playback, name the range, and save it.
+Screens: videos-library, clips-library
+Depends: S-002
+Acceptance:
+- [manual] Set Start and End from the current playback position and save a nonempty name.
+- [manual] End must be later than Start and no later than video duration.
+- [manual] The saved clip survives an app restart and appears under its video and in Clips.
+UX:
+- Flow: seek -> Set Start -> seek -> Set End -> name clip -> Save Clip; editing fields remains possible before save.
+- Surface: inline editor below the player, so the video remains visible.
+- States: invalid range or missing name shows a specific inline message; save clears the editor.
+- Words: "Set Start", "Set End", "Save Clip", "Clip Name".
+- Access: labeled time fields and keyboard accessible buttons.
+Status: doing
+
+### S-004 Review saved clips
+As the user, I browse saved clips and jump to their video at the marked start.
+Screens: clips-library
+Depends: S-003
+Acceptance:
+- [manual] Clips lists names, source video, range, and status.
+- [manual] Selecting a clip opens its source video at the saved start.
+UX:
+- Flow: Clips -> select a clip -> source video opens at Start.
+- Surface: sidebar Clips page with a selectable list and playback detail.
+- States: empty "No Clips Yet" with guidance to save a clip; unavailable source explains how to restore access.
+- Words: "Clips", "Open Clip".
+- Access: status is readable as text, not color alone.
+Status: doing
+
+### S-005 Mark a clip Done
+As the user, I mark a mastered clip Done and can return it to In progress.
+Screens: clips-library, videos-library
+Depends: S-003
+Acceptance:
+- [manual] Status changes immediately in both clip lists and survives restart.
+- [manual] A Done clip can be returned to In progress.
+UX:
+- Flow: clip row -> Mark Done -> Done appears; click again to return to In progress.
+- Surface: inline row control and menu action.
+- States: both statuses have text and an SF Symbol.
+- Words: "Mark Done", "Mark In Progress".
+- Access: control label describes its action and current state.
+Status: doing
+
+## Later
+- Search across clip names and video names.
+- Export clip references.
+- Quick keyboard capture while playing.
+
+## Dropped
+- Accounts, sharing, sync servers, billing, and analytics.

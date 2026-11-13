@@ -1,0 +1,11 @@
+# Glossary
+
+| Term | Means | Not |
+| --- | --- | --- |
+| Library folder | The folder containing videos to review | Import, upload |
+| Video | A playable file found in the library folder | Clip |
+| Clip | A named time range saved from a video | A separate media file |
+| In progress | A clip not yet mastered | Unwatched video |
+| Done | A clip the user has mastered | Deleted |
+| Start | The first timestamp of a clip | Playback start |
+| End | The last timestamp of a clip | Playback end |
