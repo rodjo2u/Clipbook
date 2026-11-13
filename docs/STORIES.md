@@ -37,6 +37,7 @@ Screens: videos-library, clips-library
 Depends: S-002
 Acceptance:
 - [manual] Set Start and End from the current playback position and save a nonempty name.
+- [manual] Pressing ↑ or ↓ while editing Start or End changes it by one second, stopping at zero or the video duration.
 - [manual] End must be later than Start and no later than video duration.
 - [manual] The saved clip survives an app restart and appears under its video and in Clips.
 UX:
@@ -44,7 +45,7 @@ UX:
 - Surface: inline editor below the player, so the video remains visible.
 - States: invalid range or missing name shows a specific inline message; save clears the editor.
 - Words: "Set Start", "Set End", "Save Clip", "Clip Name".
-- Access: labeled time fields and keyboard accessible buttons.
+- Access: labeled time fields; ↑ and ↓ adjust one second; buttons work from the keyboard.
 Status: doing
 
 ### S-004 Review saved clips

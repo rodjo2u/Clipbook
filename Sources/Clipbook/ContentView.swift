@@ -222,18 +222,14 @@ private struct VideoDetailView: View {
                 .accessibilityLabel("Clip Name")
             HStack(spacing: Space.md) {
                 LabeledContent("Start") {
-                    TextField("mm:ss", text: $startText)
+                    TimecodeField(text: $startText, maximum: duration, accessibilityLabel: "Start time")
                         .frame(width: 88)
-                        .monospacedDigit()
-                        .accessibilityLabel("Start time")
                 }
                 Button("Set Start") { startText = Timecode.format(player.currentTime().seconds) }
                     .help("Use the current playback time as Start")
                 LabeledContent("End") {
-                    TextField("mm:ss", text: $endText)
+                    TimecodeField(text: $endText, maximum: duration, accessibilityLabel: "End time")
                         .frame(width: 88)
-                        .monospacedDigit()
-                        .accessibilityLabel("End time")
                 }
                 Button("Set End") { endText = Timecode.format(player.currentTime().seconds) }
                     .help("Use the current playback time as End")

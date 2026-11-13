@@ -19,4 +19,13 @@ public enum Timecode {
         guard values.dropFirst().allSatisfy({ $0 < 60 }) else { return nil }
         return Double(values.reduce(0) { $0 * 60 + $1 })
     }
+
+    public static func stepped(_ input: String, by seconds: Int, maximum: Double? = nil) -> String {
+        guard let current = parse(input) else { return input }
+        var next = max(0, current + Double(seconds))
+        if let maximum, maximum.isFinite {
+            next = min(next, max(0, maximum.rounded(.down)))
+        }
+        return format(next)
+    }
 }
