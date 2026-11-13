@@ -14,10 +14,14 @@ struct ContentView: View {
             else { VideoListView() }
         } detail: {
             if model.sidebar == .clips {
-                if let clip = model.selectedClip { ClipReviewView(clip: clip).id(clip.id) }
+                if let clip = model.selectedClip {
+                    ClipReviewView(clip: clip, listHidden: columnVisibility == .detailOnly).id(clip.id)
+                }
                 else { ContentUnavailableView("Select a Clip", systemImage: "bookmark", description: Text("Choose a saved clip to review it.")) }
             } else {
-                if let video = model.selectedVideo { VideoDetailView(video: video).id(video.id) }
+                if let video = model.selectedVideo {
+                    VideoDetailView(video: video, listHidden: columnVisibility == .detailOnly).id(video.id)
+                }
                 else { ContentUnavailableView("Select a Video", systemImage: "play.rectangle", description: Text("Choose a video from the library to play it.")) }
             }
         }
@@ -172,6 +176,7 @@ private struct ClipListView: View {
 private struct VideoDetailView: View {
     @Environment(AppModel.self) private var model
     let video: VideoFile
+    let listHidden: Bool
     @State private var player = AVPlayer()
     @State private var duration: Double?
     @State private var videoLoadError: String?
@@ -194,6 +199,7 @@ private struct VideoDetailView: View {
                 .gridProbe("title", area: "videoDetail")
                 NativeVideoPlayer(player: player)
                     .aspectRatio(16 / 9, contentMode: .fit)
+                    .frame(maxWidth: listHidden ? 960 : nil, alignment: .leading)
                     .accessibilityLabel("Video player for \(video.name)")
                     .gridProbe("player", area: "videoDetail")
                 if let videoLoadError {
@@ -300,6 +306,7 @@ private struct VideoDetailView: View {
 private struct ClipReviewView: View {
     @Environment(AppModel.self) private var model
     let clip: SavedClip
+    let listHidden: Bool
     @State private var player = AVPlayer()
     @State private var playbackError: String?
     @State private var navigationError: String?
@@ -315,6 +322,7 @@ private struct ClipReviewView: View {
                 if FileManager.default.fileExists(atPath: clip.videoPath) {
                     NativeVideoPlayer(player: player)
                         .aspectRatio(16 / 9, contentMode: .fit)
+                        .frame(maxWidth: listHidden ? 960 : nil, alignment: .leading)
                         .gridProbe("player", area: "clipDetail")
                     HStack(spacing: Space.sm) {
                         Button("Play Clip", systemImage: "play.fill") {
