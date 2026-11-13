@@ -1,10 +1,27 @@
+# Swift and app build output
 .build/
 .cache/
 /Build/
 .swiftpm/
 DerivedData/
-*.xcodeproj/
-xcuserdata/
-.DS_Store
-.env*
+*.app/
+*.dSYM/
+*.xcresult/
+/Resources/Assets.car
 /shots/
+
+# Xcode local state and generated projects
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.xcuserstate
+*.xcactivitylog
+
+# macOS files
+.DS_Store
+.AppleDouble
+
+# Local environment overrides
+.env
+.env.*
+!.env.example
