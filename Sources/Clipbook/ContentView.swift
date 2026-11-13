@@ -1,4 +1,6 @@
-import SwiftData
+import AVFoundation
+import AVKit
+import ClipbookKit
 import SwiftUI
 
 struct ContentView: View {
@@ -7,12 +9,22 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            sidebar
+            @Bindable var model = model
+            List(SidebarItem.allCases, selection: $model.sidebar) { page in
+                Label(page.title, systemImage: page.symbol).tag(page)
+            }
+            .navigationSplitViewColumnWidth(min: 172, ideal: 196)
         } content: {
-            ItemList(page: model.sidebar ?? .all)
-                .navigationSplitViewColumnWidth(min: 260, ideal: 320)
+            if model.sidebar == .clips { ClipListView() }
+            else { VideoListView() }
         } detail: {
-            ItemDetail()
+            if model.sidebar == .clips {
+                if let clip = model.selectedClip { ClipReviewView(clip: clip).id(clip.id) }
+                else { ContentUnavailableView("Select a Clip", systemImage: "bookmark", description: Text("Choose a saved clip to review it.")) }
+            } else {
+                if let video = model.selectedVideo { VideoDetailView(video: video).id(video.id) }
+                else { ContentUnavailableView("Select a Video", systemImage: "play.rectangle", description: Text("Choose a video from the library to play it.")) }
+            }
         }
         .task {
             SeedData.insertIfRequested(into: model)
@@ -20,72 +32,273 @@ struct ContentView: View {
             Snapshot.runIfRequested(model: model, openSettings: openSettings)
         }
     }
-
-    private var sidebar: some View {
-        @Bindable var model = model
-        return List(SidebarItem.allCases, selection: $model.sidebar) { page in
-            Label(page.title, systemImage: page.symbol)
-                .tag(page)
-        }
-        .navigationSplitViewColumnWidth(min: 180, ideal: 212)
-    }
 }
 
-struct ItemList: View {
+private struct VideoListView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.modelContext) private var context
-    @Query(sort: \Item.createdAt, order: .reverse) private var items: [Item]
-    let page: SidebarItem
-
-    private var visible: [Item] {
-        page == .starred ? items.filter(\.isStarred) : items
-    }
 
     var body: some View {
         @Bindable var model = model
-        List(visible, selection: $model.selection) { item in
-            Label(item.title, systemImage: item.isStarred ? "star.fill" : "circle")
-                .tag(item.id)
-                .contextMenu {
-                    Button("Delete", role: .destructive) { context.delete(item) }
+        VStack(spacing: 0) {
+            if let folder = model.libraryFolder {
+                HStack(spacing: Space.sm) {
+                    Image(systemName: "folder").foregroundStyle(.secondary)
+                    Text(folder.lastPathComponent).lineLimit(1).help(folder.path)
+                    Spacer()
+                    Text("\(model.videos.count)").foregroundStyle(.secondary)
                 }
+                .font(.subheadline)
+                .padding(.horizontal, Space.md)
+                .padding(.vertical, Space.sm)
+            }
+            List(model.videos, selection: $model.selectedVideoPath) { video in
+                Label(video.filename, systemImage: "play.rectangle")
+                    .lineLimit(1)
+                    .help(video.url.path)
+                    .tag(video.id)
+            }
+            .overlay {
+                if model.videos.isEmpty {
+                    VStack(spacing: Space.md) {
+                        ContentUnavailableView(
+                            model.libraryFolder == nil ? "Choose a Library Folder" : "No Videos Found",
+                            systemImage: model.libraryFolder == nil ? "folder.badge.plus" : "play.rectangle",
+                            description: Text(model.libraryError ?? (model.libraryFolder == nil
+                                ? "Choose the folder containing the videos you want to review."
+                                : "Add videos to this folder, then refresh the library."))
+                        )
+                        Button("Choose Library Folder…") { model.chooseLibraryFolder() }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Videos")
+        .navigationSplitViewColumnWidth(min: 260, ideal: 320)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Choose Library Folder…", systemImage: "folder") { model.chooseLibraryFolder() }
+                    .help("Choose the folder containing your videos")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Refresh Library", systemImage: "arrow.clockwise") { model.refreshLibrary() }
+                    .disabled(model.libraryFolder == nil)
+                    .help("Scan the library folder for videos")
+            }
+        }
+    }
+}
+
+private struct ClipListView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        List(model.sortedClips, selection: $model.selectedClipID) { clip in
+            HStack(spacing: Space.sm) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text(clip.name).lineLimit(1).help(clip.name)
+                    Text("\(clip.videoName) · \(Timecode.format(clip.start))–\(Timecode.format(clip.end))")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .help(clip.videoPath)
+                }
+                Spacer(minLength: Space.xs)
+                Button(clip.isDone ? "Done" : "In Progress", systemImage: clip.isDone ? "checkmark.circle.fill" : "circle") {
+                    model.toggleDone(clip)
+                }
+                .buttonStyle(.borderless)
+                .help(clip.isDone ? "Mark In Progress" : "Mark Done")
+            }
+            .tag(clip.id)
+            .contextMenu {
+                Button(clip.isDone ? "Mark In Progress" : "Mark Done") { model.toggleDone(clip) }
+            }
         }
         .overlay {
-            if visible.isEmpty {
-                ContentUnavailableView(
-                    "No Items",
-                    systemImage: page.symbol,
-                    description: Text("Press Command-N to add one.")
-                )
+            if model.clips.isEmpty {
+                ContentUnavailableView("No Clips Yet", systemImage: "bookmark", description: Text("Play a video and save an interesting range."))
             }
         }
-        .navigationTitle(page.title)
-        .toolbar {
-            ToolbarItem {
-                Button("New Item", systemImage: "plus") { model.addItem() }
-                    .help("Add an item (Command-N)")
+        .navigationTitle("Clips")
+        .navigationSplitViewColumnWidth(min: 260, ideal: 340)
+    }
+}
+
+private struct VideoDetailView: View {
+    @Environment(AppModel.self) private var model
+    let video: VideoFile
+    @State private var player = AVPlayer()
+    @State private var duration: Double?
+    @State private var videoLoadError: String?
+    @State private var clipName = ""
+    @State private var startText = "00:00"
+    @State private var endText = "00:00"
+    @State private var editorError: String?
+
+    private var videoClips: [SavedClip] {
+        model.clips.filter { $0.videoPath == video.url.path }.sorted { $0.start < $1.start }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.xxl) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text(video.name).font(.title2.weight(.semibold)).lineLimit(2)
+                    Text(video.filename).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .gridProbe("title", area: "videoDetail")
+                VideoPlayer(player: player)
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .frame(maxHeight: 440)
+                    .accessibilityLabel("Video player for \(video.name)")
+                    .gridProbe("player", area: "videoDetail")
+                if let videoLoadError {
+                    Text(videoLoadError).foregroundStyle(.red)
+                }
+                clipEditor.gridProbe("editor", area: "videoDetail")
+                VStack(alignment: .leading, spacing: Space.md) {
+                    Text("Saved Clips").font(.headline)
+                    if videoClips.isEmpty {
+                        Text("No clips saved from this video yet.").foregroundStyle(.secondary)
+                    } else {
+                        ForEach(videoClips) { clip in
+                            HStack(spacing: Space.md) {
+                                Button {
+                                    player.seek(to: CMTime(seconds: clip.start, preferredTimescale: 600))
+                                    player.play()
+                                } label: {
+                                    Label(clip.name, systemImage: "play.fill")
+                                }
+                                .buttonStyle(.plain)
+                                Spacer()
+                                Text("\(Timecode.format(clip.start))–\(Timecode.format(clip.end))")
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                Button(clip.isDone ? "Done" : "In Progress", systemImage: clip.isDone ? "checkmark.circle.fill" : "circle") {
+                                    model.toggleDone(clip)
+                                }
+                                .buttonStyle(.borderless)
+                                .help(clip.isDone ? "Mark In Progress" : "Mark Done")
+                            }
+                        }
+                    }
+                }
+                .gridProbe("savedClips", area: "videoDetail")
+                if let saveError = model.saveError { Text(saveError).foregroundStyle(.red) }
             }
+            .padding(Space.margin)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .gridArea("videoDetail")
+        }
+        .navigationTitle(video.name)
+        .task(id: video.id) {
+            player.replaceCurrentItem(with: AVPlayerItem(url: video.url))
+            do {
+                let loaded = try await AVURLAsset(url: video.url).load(.duration).seconds
+                if loaded.isFinite && loaded > 0 { duration = loaded; videoLoadError = nil }
+                else { duration = nil; videoLoadError = "Unable to read this video. Check the file and format." }
+            } catch {
+                duration = nil
+                videoLoadError = "Unable to read this video. Check the file and format."
+            }
+        }
+        .onDisappear { player.pause() }
+    }
+
+    private var clipEditor: some View {
+        VStack(alignment: .leading, spacing: Space.md) {
+            Text("New Clip").font(.headline)
+            TextField("Clip Name", text: $clipName)
+                .accessibilityLabel("Clip Name")
+            HStack(spacing: Space.md) {
+                LabeledContent("Start") {
+                    TextField("mm:ss", text: $startText)
+                        .frame(width: 88)
+                        .monospacedDigit()
+                        .accessibilityLabel("Start time")
+                }
+                Button("Set Start") { startText = Timecode.format(player.currentTime().seconds) }
+                    .help("Use the current playback time as Start")
+                LabeledContent("End") {
+                    TextField("mm:ss", text: $endText)
+                        .frame(width: 88)
+                        .monospacedDigit()
+                        .accessibilityLabel("End time")
+                }
+                Button("Set End") { endText = Timecode.format(player.currentTime().seconds) }
+                    .help("Use the current playback time as End")
+                Spacer()
+                Button("Save Clip") { saveClip() }.buttonStyle(.borderedProminent)
+            }
+            if let editorError { Text(editorError).foregroundStyle(.red).font(.subheadline) }
+        }
+    }
+
+    private func saveClip() {
+        guard let start = Timecode.parse(startText), let end = Timecode.parse(endText) else {
+            editorError = "Enter times as mm:ss or hh:mm:ss."
+            return
+        }
+        editorError = model.addClip(video: video, name: clipName, start: start, end: end, duration: duration)
+        if editorError == nil {
+            clipName = ""
+            startText = "00:00"
+            endText = "00:00"
         }
     }
 }
 
-struct ItemDetail: View {
+private struct ClipReviewView: View {
     @Environment(AppModel.self) private var model
-    @Query private var items: [Item]
+    let clip: SavedClip
+    @State private var player = AVPlayer()
 
     var body: some View {
-        if let item = items.first(where: { $0.id == model.selection }) {
-            @Bindable var item = item
-            Form {
-                TextField("Title", text: $item.title)
-                Toggle("Starred", isOn: $item.isStarred)
-                TextField("Notes", text: $item.notes, axis: .vertical)
-                    .lineLimit(4...)
-            }
-            .formStyle(.grouped)
-            } else {
-            ContentUnavailableView("No Selection", systemImage: "sidebar.right")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.xxl) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text(clip.name).font(.title2.weight(.semibold))
+                    Text(clip.videoName).foregroundStyle(.secondary)
                 }
+                .gridProbe("title", area: "clipDetail")
+                if FileManager.default.fileExists(atPath: clip.videoPath) {
+                    VideoPlayer(player: player)
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .frame(maxHeight: 440)
+                        .gridProbe("player", area: "clipDetail")
+                    HStack(spacing: Space.xxl) {
+                        LabeledContent("Start", value: Timecode.format(clip.start))
+                        LabeledContent("End", value: Timecode.format(clip.end))
+                        Spacer()
+                        Button("Play from Start", systemImage: "play.fill") {
+                            player.seek(to: CMTime(seconds: clip.start, preferredTimescale: 600))
+                            player.play()
+                        }
+                    }
+                    .gridProbe("range", area: "clipDetail")
+                } else {
+                    ContentUnavailableView("Video Unavailable", systemImage: "video.slash", description: Text("The source video could not be found at its saved location."))
+                        .gridProbe("unavailable", area: "clipDetail")
+                }
+                Button(clip.isDone ? "Mark In Progress" : "Mark Done", systemImage: clip.isDone ? "circle" : "checkmark.circle") {
+                    model.toggleDone(clip)
+                }
+                .gridProbe("status", area: "clipDetail")
+                if let saveError = model.saveError { Text(saveError).foregroundStyle(.red) }
+            }
+            .padding(Space.margin)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .gridArea("clipDetail")
+        }
+        .navigationTitle(clip.name)
+        .task(id: clip.id) {
+            guard FileManager.default.fileExists(atPath: clip.videoPath) else { return }
+            let item = AVPlayerItem(url: URL(fileURLWithPath: clip.videoPath))
+            item.forwardPlaybackEndTime = CMTime(seconds: clip.end, preferredTimescale: 600)
+            player.replaceCurrentItem(with: item)
+            player.seek(to: CMTime(seconds: clip.start, preferredTimescale: 600))
+        }
+        .onDisappear { player.pause() }
     }
 }

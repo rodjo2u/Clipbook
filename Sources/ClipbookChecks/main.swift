@@ -1,0 +1,46 @@
+import ClipbookKit
+import Darwin
+import Foundation
+
+var failures = 0
+@MainActor
+func check(_ name: String, _ passes: Bool) {
+    print("\(passes ? "PASS" : "FAIL") \(name)")
+    if !passes { failures += 1 }
+}
+
+check("timecode formats minutes", Timecode.format(83) == "01:23")
+check("timecode formats hours", Timecode.format(3723) == "01:02:03")
+check("timecode parses minutes", Timecode.parse("01:23") == 83)
+check("timecode parses hours", Timecode.parse("1:02:03") == 3723)
+check("timecode rejects invalid seconds", Timecode.parse("1:99") == nil)
+check("timecode rejects text", Timecode.parse("abc") == nil)
+
+let folder = FileManager.default.temporaryDirectory.appending(path: "ClipbookChecks-\(UUID().uuidString)", directoryHint: .isDirectory)
+let nested = folder.appending(path: "Nested", directoryHint: .isDirectory)
+try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+defer { try? FileManager.default.removeItem(at: folder) }
+let video = nested.appending(path: "Lesson.mp4")
+let ignored = folder.appending(path: "Notes.txt")
+_ = FileManager.default.createFile(atPath: video.path, contents: Data())
+_ = FileManager.default.createFile(atPath: ignored.path, contents: Data())
+let found = LibraryScanner.scan(folder)
+check("recursive library scan finds video", found.map { $0.resolvingSymlinksInPath() } == [video.resolvingSymlinksInPath()])
+check("clip validation rejects empty name", ClipValidation.message(name: " ", start: 2, end: 5, duration: 10) != nil)
+check("clip validation rejects reversed range", ClipValidation.message(name: "Lesson", start: 5, end: 2, duration: 10) != nil)
+check("clip validation rejects range past duration", ClipValidation.message(name: "Lesson", start: 2, end: 12, duration: 10) != nil)
+check("clip validation accepts valid range", ClipValidation.message(name: "Lesson", start: 2, end: 5, duration: 10) == nil)
+
+let clip = SavedClip(videoPath: video.path, name: "Useful idea", start: 2, end: 5)
+let storePath = folder.appending(path: "clips.json").path
+_ = setenv("APP_STORE", storePath, 1)
+try Store.save([clip])
+let loaded = Store.load()
+check("clip persists on disk", loaded == [clip])
+var done = clip
+done.isDone = true
+try Store.save([done])
+check("Done status persists on disk", Store.load().first?.isDone == true)
+
+print(failures == 0 ? "CORE CHECKS PASS" : "CORE CHECKS FAIL: \(failures)")
+if failures > 0 { exit(1) }

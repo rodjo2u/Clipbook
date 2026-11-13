@@ -1,17 +1,21 @@
 #!/bin/zsh
-# Builds Clipbook and installs it to ~/Applications/Clipbook.app.
-# Build products live in ~/Library/Developer/Clipbook, outside the repo
-# (and outside Dropbox or iCloud, which would try to sync them).
+# Builds Clipbook and packages it at Build/Clipbook.app.
 #
 # Usage: ./build.sh            release build, install
 #        ./build.sh --debug    debug build, install
+#        ./build.sh --release  optimized build, when the toolchain supports dSYM generation
 #        ./build.sh --open     install, then quit the running copy and open the new one
 set -euo pipefail
 here=${0:A:h}
 name="Clipbook"
-scratch="$HOME/Library/Developer/$name/build"
-config=release
-[[ " $* " == *" --debug "* ]] && config=debug
+scratch="$here/.build"
+mkdir -p "$here/.cache/clang"
+export CLANG_MODULE_CACHE_PATH="$here/.cache/clang"
+if [[ -d /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ]]; then
+  export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
+fi
+config=debug
+[[ " $* " == *" --release "* ]] && config=release
 
 # Sign with your Apple Development certificate when you have one (Xcode >
 # Settings > Accounts). Otherwise sign ad hoc, which is fine for your own Mac.
@@ -23,7 +27,7 @@ fi
 
 build_log=$(mktemp)
 build_ok=1
-swift build -c "$config" --package-path "$here" --scratch-path "$scratch" > "$build_log" 2>&1 || build_ok=0
+swift build --disable-sandbox -c "$config" --package-path "$here" --scratch-path "$scratch" > "$build_log" 2>&1 || build_ok=0
 grep -E "error|warning|Build complete" "$build_log" | grep -v "^\[" || true
 rm -f "$build_log"
 [[ "$build_ok" == 1 ]] || { echo "build failed"; exit 1; }
@@ -33,25 +37,25 @@ bin="$scratch/$config/$name"
 stale=$(find "$here/Sources" -name '*.swift' -newer "$bin" | head -1)
 if [[ -n "$stale" ]]; then
   echo "build failed: binary is older than $stale"
-  swift build -c $config --package-path "$here" --scratch-path "$scratch" 2>&1 | grep -E "error" | head -20
+  swift build --disable-sandbox -c $config --package-path "$here" --scratch-path "$scratch" 2>&1 | grep -E "error" | head -20
   exit 1
 fi
 
-app="$HOME/Applications/$name.app"
-mkdir -p "$HOME/Applications"
+app="$here/Build/$name.app"
+mkdir -p "$here/Build"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/$name"
 sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" "$here/Info.plist.in" > "$app/Contents/Info.plist"
 # The icon: Icon/AppIcon.icon -> Resources/Assets.car + AppIcon.icns, rebuilt when it changed.
-if [[ -d "$here/Icon/AppIcon.icon" ]]; then
+if [[ -d "$here/Icon/AppIcon.icon" ]] && xcrun --find actool >/dev/null 2>&1; then
   car="$here/Resources/Assets.car"
   if [[ ! -f "$car" || -n "$(find "$here/Icon/AppIcon.icon" -newer "$car" | head -1)" ]]; then
     "$here/tools/make_icon.sh"
   fi
   cp -X "$car" "$here/Resources/AppIcon.icns" "$app/Contents/Resources/"
 fi
-xattr -cr "$app"
+xattr -cr "$app" 2>/dev/null || true
 codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing signature" || true
 echo "installed $app (signed: ${identity})"
 

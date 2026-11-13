@@ -1,0 +1,23 @@
+# Clipbook
+
+Clipbook is a native macOS 26 app for saving named moments from videos and tracking which ones you have mastered.
+
+## Open the app
+
+Run `./build.sh`, then open `Build/Clipbook.app` in Finder. The build script uses the locally installed Command Line Tools and signs the app for local use. If Xcode's `actool` is available, it also compiles the included icon. `./build.sh --release` requests an optimized build when the local toolchain supports it.
+
+## Use it
+
+1. Choose **Library Folder…** from the Videos toolbar or General Settings. Clipbook scans that folder and its subfolders for `.mp4`, `.mov`, and `.m4v` files.
+2. Select a video and use the native player to seek to a useful moment.
+3. Click **Set Start**, seek to the end, and click **Set End**. Name the range and click **Save Clip**. You can also edit the timestamps as `mm:ss` or `hh:mm:ss`.
+4. Open **Clips** to review saved ranges. Selecting a clip opens its video at the start and playback stops at the saved end. Use **Mark Done** when you have mastered it; you can return it to **In Progress**.
+
+Clipbook stores clip names, timestamps, source paths, and status in `~/Library/Application Support/Clipbook/clips.json`. Videos stay in your chosen folder. A clip is a reference to a range, not a copied or edited video file. If a source video moves, move it back to its saved path to restore playback.
+
+## Development checks
+
+- `./build.sh --debug` builds the app bundle.
+- `tools/check-core.sh` checks timecodes, recursive scanning, range validation, and persistence without starting the GUI.
+- `tools/grid-lint.sh` checks spacing values.
+- `tools/selftest.sh` and `tools/snap.sh` run GUI checks on a Mac session that can launch apps and capture windows.

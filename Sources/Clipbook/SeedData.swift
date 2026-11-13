@@ -1,36 +1,25 @@
+import ClipbookKit
 import Foundation
-import SwiftData
 
-/// Sample data for snapshots: APP_SEED=1 with APP_STORE in /tmp fills an empty
-/// store with realistic items (short and long titles, starred and not).
-/// Replace these with your app's own types. Seed only what a person can
-/// create in the app, or the snapshots show features no one can use.
 @MainActor
 enum SeedData {
     static func insertIfRequested(into model: AppModel) {
-        guard ProcessInfo.processInfo.environment["APP_SEED"] == "1" else { return }
-        guard Store.isOverridden else {
-            print("APP_SEED ignored: APP_STORE must be a file in /tmp")
-            return
+        guard ProcessInfo.processInfo.environment["APP_SEED"] == "1", Store.isOverridden else { return }
+        guard model.clips.isEmpty else { return }
+        let folder = URL(fileURLWithPath: "/tmp/Clipbook-sample-videos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let names = ["Designing a Better Workflow.mp4", "SwiftUI Conference Session.mp4", "Coffee Brewing Tutorial.mp4"]
+        for name in names {
+            let url = folder.appending(path: name)
+            if !FileManager.default.fileExists(atPath: url.path) { _ = FileManager.default.createFile(atPath: url.path, contents: Data()) }
         }
-        let context = model.container.mainContext
-        guard ((try? context.fetchCount(FetchDescriptor<Item>())) ?? 0) == 0 else { return }
-        let samples: [(String, Bool)] = [
-            ("Book the dentist", false),
-            ("Read the article about local-first software and write down three ideas worth trying", true),
-            ("Renew passport", false),
-            ("Plan the weekend trip", true),
-            ("Call Anna", false),
-            ("Back up the photo library to the external drive before the trip", false),
-            ("Groceries", false),
-            ("Draft the quarterly review", true),
+        model.setLibraryFolder(folder, persist: false)
+        let paths = names.map { folder.appending(path: $0).path }
+        model.clips = [
+            SavedClip(videoPath: paths[0], name: "The key idea for organizing projects", start: 1, end: 3),
+            SavedClip(videoPath: paths[1], name: "A useful pattern for managing state", start: 4, end: 6, isDone: true),
+            SavedClip(videoPath: paths[2], name: "Dialing in the grind size", start: 7, end: 9),
         ]
-        for (index, sample) in samples.enumerated() {
-            let item = Item(title: sample.0)
-            item.isStarred = sample.1
-            item.createdAt = Date.now.addingTimeInterval(Double(-index) * 3_600)
-            context.insert(item)
-        }
-        try? context.save()
+        try? Store.save(model.clips)
     }
 }

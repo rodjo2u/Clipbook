@@ -1,61 +1,127 @@
-import Foundation
-import SwiftData
+import AppKit
 import ClipbookKit
+import Foundation
 
-@Model
-final class Item {
-    var title: String
-    var notes: String = ""
-    var isStarred: Bool = false
-    var createdAt: Date = Date.now
-    /// A stable id for links, sync, and the agent CLI.
-    var uuid: UUID = UUID()
-
-    init(title: String) {
-        self.title = title
-    }
+struct VideoFile: Identifiable, Hashable {
+    let url: URL
+    var id: String { url.path }
+    var name: String { url.deletingPathExtension().lastPathComponent }
+    var filename: String { url.lastPathComponent }
 }
 
-/// The sidebar pages. Snapshot mode walks through every case.
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case all, starred
-
+    case videos, clips
     var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .all: "All Items"
-        case .starred: "Starred"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .all: "tray"
-        case .starred: "star"
-        }
-    }
+    var title: String { self == .videos ? "Videos" : "Clips" }
+    var symbol: String { self == .videos ? "play.rectangle" : "bookmark" }
 }
 
-/// App-wide state that menus, toolbars, and views share.
 @Observable
 final class AppModel {
-    let container: ModelContainer
-    var sidebar: SidebarItem? = .all
-    var selection: PersistentIdentifier?
-    /// Settings reopens on the last tab. Test and snapshot runs leave it alone.
+    var sidebar: SidebarItem? = .videos
+    var selectedVideoPath: String?
+    var selectedClipID: UUID?
+    var videos: [VideoFile] = []
+    var clips: [SavedClip] = []
+    var libraryFolder: URL?
+    var libraryError: String?
+    var saveError: String?
     var settingsTab: SettingsTab = SettingsTab(rawValue: UserDefaults.standard.string(forKey: "settings.tab") ?? "") ?? .general {
         didSet { if !Store.isOverridden { UserDefaults.standard.set(settingsTab.rawValue, forKey: "settings.tab") } }
     }
 
-    init(container: ModelContainer) {
-        self.container = container
+    private var scopedFolder: URL?
+
+    init() {
+        clips = Store.load()
+        if let path = ProcessInfo.processInfo.environment["APP_LIBRARY"], !path.isEmpty {
+            setLibraryFolder(URL(fileURLWithPath: path), persist: false)
+        } else if !Store.isOverridden {
+            restoreLibraryFolder()
+        }
     }
 
-    func addItem(title: String = "") {
-        let item = Item(title: ItemTitle.clean(title))
-        if sidebar == .starred { item.isStarred = true }
-        container.mainContext.insert(item)
-        selection = item.id
+    var selectedVideo: VideoFile? { videos.first { $0.id == selectedVideoPath } }
+    var selectedClip: SavedClip? { clips.first { $0.id == selectedClipID } }
+    var sortedClips: [SavedClip] { clips.sorted { $0.createdAt > $1.createdAt } }
+
+    func chooseLibraryFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Library Folder"
+        panel.message = "Choose the folder containing the videos you want to review."
+        panel.prompt = "Choose Folder"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.begin { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor in self?.setLibraryFolder(url, persist: true) }
+        }
+    }
+
+    func setLibraryFolder(_ url: URL, persist: Bool) {
+        if let scopedFolder { scopedFolder.stopAccessingSecurityScopedResource() }
+        scopedFolder = url.startAccessingSecurityScopedResource() ? url : nil
+        libraryFolder = url
+        libraryError = nil
+        if persist && !Store.isOverridden {
+            UserDefaults.standard.set(url.path, forKey: "library.path")
+            if let bookmark = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) {
+                UserDefaults.standard.set(bookmark, forKey: "library.bookmark")
+            }
+        }
+        refreshLibrary()
+    }
+
+    func refreshLibrary() {
+        guard let folder = libraryFolder else { videos = []; return }
+        guard FileManager.default.fileExists(atPath: folder.path) else {
+            videos = []
+            libraryError = "The library folder is unavailable. Choose the folder again."
+            return
+        }
+        guard FileManager.default.isReadableFile(atPath: folder.path) else {
+            videos = []
+            libraryError = "Unable to read the library folder. Choose it again."
+            return
+        }
+        videos = LibraryScanner.scan(folder).map(VideoFile.init(url:))
+        libraryError = nil
+        if selectedVideoPath == nil || !videos.contains(where: { $0.id == selectedVideoPath }) {
+            selectedVideoPath = videos.first?.id
+        }
+    }
+
+    @discardableResult
+    func addClip(video: VideoFile, name: String, start: Double, end: Double, duration: Double?) -> String? {
+        if let error = ClipValidation.message(name: name, start: start, end: end, duration: duration) { return error }
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        clips.append(SavedClip(videoPath: video.url.path, name: cleanName, start: start, end: end))
+        saveClips()
+        return nil
+    }
+
+    func toggleDone(_ clip: SavedClip) {
+        guard let index = clips.firstIndex(where: { $0.id == clip.id }) else { return }
+        clips[index].isDone.toggle()
+        saveClips()
+    }
+
+    private func saveClips() {
+        do { try Store.save(clips); saveError = nil }
+        catch { saveError = "Unable to save clips: \(error.localizedDescription)" }
+    }
+
+    private func restoreLibraryFolder() {
+        if let data = UserDefaults.standard.data(forKey: "library.bookmark") {
+            var stale = false
+            if let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale) {
+                setLibraryFolder(url, persist: stale)
+                return
+            }
+        }
+        if let path = UserDefaults.standard.string(forKey: "library.path") {
+            setLibraryFolder(URL(fileURLWithPath: path), persist: false)
+        }
     }
 }
