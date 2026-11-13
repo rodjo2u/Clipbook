@@ -269,13 +269,13 @@ private struct ClipReviewView: View {
                         .frame(maxHeight: 440)
                         .gridProbe("player", area: "clipDetail")
                     HStack(spacing: Space.xxl) {
-                        LabeledContent("Start", value: Timecode.format(clip.start))
-                        LabeledContent("End", value: Timecode.format(clip.end))
-                        Spacer()
                         Button("Play Clip", systemImage: "play.fill") {
                             player.seek(to: .zero)
                             player.play()
                         }
+                        Spacer()
+                        LabeledContent("Start", value: Timecode.format(clip.start))
+                        LabeledContent("End", value: Timecode.format(clip.end))
                     }
                     .gridProbe("range", area: "clipDetail")
                     if let playbackError {
