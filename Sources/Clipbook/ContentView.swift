@@ -6,9 +6,10 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             @Bindable var model = model
             List(SidebarItem.allCases, selection: $model.sidebar) { page in
                 Label(page.title, systemImage: page.symbol).tag(page)
@@ -24,6 +25,19 @@ struct ContentView: View {
             } else {
                 if let video = model.selectedVideo { VideoDetailView(video: video).id(video.id) }
                 else { ContentUnavailableView("Select a Video", systemImage: "play.rectangle", description: Text("Choose a video from the library to play it.")) }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(
+                    columnVisibility == .detailOnly ? "Show Lists" : "Expand Video",
+                    systemImage: columnVisibility == .detailOnly
+                        ? "arrow.down.right.and.arrow.up.left"
+                        : "arrow.up.left.and.arrow.down.right"
+                ) {
+                    columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
+                }
+                .help(columnVisibility == .detailOnly ? "Show the video and clip lists" : "Give the video more space")
             }
         }
         .task {
@@ -178,7 +192,6 @@ private struct VideoDetailView: View {
                 .gridProbe("title", area: "videoDetail")
                 NativeVideoPlayer(player: player)
                     .aspectRatio(16 / 9, contentMode: .fit)
-                    .frame(maxHeight: 440)
                     .accessibilityLabel("Video player for \(video.name)")
                     .gridProbe("player", area: "videoDetail")
                 if let videoLoadError {
@@ -300,7 +313,6 @@ private struct ClipReviewView: View {
                 if FileManager.default.fileExists(atPath: clip.videoPath) {
                     NativeVideoPlayer(player: player)
                         .aspectRatio(16 / 9, contentMode: .fit)
-                        .frame(maxHeight: 440)
                         .gridProbe("player", area: "clipDetail")
                     HStack(spacing: Space.sm) {
                         Button("Play Clip", systemImage: "play.fill") {
