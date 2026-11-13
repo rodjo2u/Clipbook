@@ -80,8 +80,25 @@ UX:
 - Access: control label describes its action and current state.
 Status: doing
 
+### S-006 Search video and clip titles
+As the user, I filter either list by a phrase in a video or clip title.
+Screens: videos-library, clips-library
+Depends: S-001, S-003
+Acceptance:
+- [manual] Each list has a search field directly above it and filters as I type.
+- [manual] A clip title can find its source video, and a video title can find its clips.
+- [manual] The Videos and Clips search terms remain separate when switching pages.
+- [manual] An unmatched phrase shows a clear no-results message without hiding the search field.
+- [unit] Search ignores case and outer whitespace but requires the phrase to appear in order.
+UX:
+- Flow: type in the search field -> matching rows remain -> clear the field to show all rows.
+- Surface: native search field above each list.
+- States: "No Matching Videos" and "No Matching Clips" suggest a different phrase; an empty library keeps its setup message.
+- Words: "Search Videos", "Search Clips".
+- Access: both search fields have visible prompts and accessibility labels; the native clear button removes the phrase.
+Status: doing
+
 ## Later
-- Search across clip names and video names.
 - Export clip references.
 - Quick keyboard capture while playing.
 

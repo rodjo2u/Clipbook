@@ -13,6 +13,8 @@ Run `./build.sh`, then open `Build/Clipbook.app` in Finder. The build script use
 3. Click **Set Start**, seek to the end, and click **Set End**. Name the range and click **Save Clip**. You can also edit the timestamps as `mm:ss` or `hh:mm:ss`; while editing a time, press ↑ or ↓ to move it one second.
 4. Open **Clips** to review saved ranges. The clip player starts at `00:00` and ends after the saved range's length, while the original Start and End timestamps remain visible below it. **Go to Video** opens the full source video at the clip's Start time. Use **Mark Done** when you have mastered it; you can return it to **In Progress**.
 
+The search field above each list filters as you type. Both fields match phrases in video and clip titles: a clip name can find its source in Videos, and a video name can find its saved moments in Clips.
+
 Clipbook stores clip names, timestamps, source paths, and status in `~/Library/Application Support/Clipbook/clips.json`. Videos stay in your chosen folder. A clip uses an in-memory playback timeline that references the original file; no copied or edited video file is created. If a source video moves, move it back to its saved path to restore playback.
 
 ## Development checks

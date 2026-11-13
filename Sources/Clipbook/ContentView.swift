@@ -37,21 +37,32 @@ struct ContentView: View {
 private struct VideoListView: View {
     @Environment(AppModel.self) private var model
 
+    private var visibleVideos: [VideoFile] {
+        let clipsByVideo = Dictionary(grouping: model.clips, by: \.videoPath)
+        return model.videos.filter { video in
+            let titles = [video.name, video.filename] + (clipsByVideo[video.id] ?? []).map(\.name)
+            return TitleSearch.matches(model.videoSearch, titles: titles)
+        }
+    }
+
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
+            LibrarySearchField(text: $model.videoSearch, placeholder: "Search Videos")
+                .padding(.horizontal, Space.md)
+                .padding(.vertical, Space.sm)
             if let folder = model.libraryFolder {
                 HStack(spacing: Space.sm) {
                     Image(systemName: "folder").foregroundStyle(.secondary)
                     Text(folder.lastPathComponent).lineLimit(1).help(folder.path)
                     Spacer()
-                    Text("\(model.videos.count)").foregroundStyle(.secondary)
+                    Text("\(visibleVideos.count)").foregroundStyle(.secondary)
                 }
                 .font(.subheadline)
                 .padding(.horizontal, Space.md)
                 .padding(.vertical, Space.sm)
             }
-            List(model.videos, selection: $model.selectedVideoPath) { video in
+            List(visibleVideos, selection: $model.selectedVideoPath) { video in
                 Label(video.filename, systemImage: "play.rectangle")
                     .lineLimit(1)
                     .help(video.url.path)
@@ -69,6 +80,9 @@ private struct VideoListView: View {
                         )
                         Button("Choose Library Folder…") { model.chooseLibraryFolder() }
                     }
+                } else if visibleVideos.isEmpty {
+                    ContentUnavailableView("No Matching Videos", systemImage: "magnifyingglass",
+                                           description: Text("Try a different search phrase."))
                 }
             }
         }
@@ -91,33 +105,47 @@ private struct VideoListView: View {
 private struct ClipListView: View {
     @Environment(AppModel.self) private var model
 
+    private var visibleClips: [SavedClip] {
+        model.sortedClips.filter { clip in
+            TitleSearch.matches(model.clipSearch, titles: [clip.name, clip.videoName])
+        }
+    }
+
     var body: some View {
         @Bindable var model = model
-        List(model.sortedClips, selection: $model.selectedClipID) { clip in
-            HStack(spacing: Space.sm) {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(clip.name).lineLimit(1).help(clip.name)
-                    Text("\(clip.videoName) · \(Timecode.format(clip.start))–\(Timecode.format(clip.end))")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .help(clip.videoPath)
+        VStack(spacing: 0) {
+            LibrarySearchField(text: $model.clipSearch, placeholder: "Search Clips")
+                .padding(.horizontal, Space.md)
+                .padding(.vertical, Space.sm)
+            List(visibleClips, selection: $model.selectedClipID) { clip in
+                HStack(spacing: Space.sm) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Text(clip.name).lineLimit(1).help(clip.name)
+                        Text("\(clip.videoName) · \(Timecode.format(clip.start))–\(Timecode.format(clip.end))")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .help(clip.videoPath)
+                    }
+                    Spacer(minLength: Space.xs)
+                    Button(clip.isDone ? "Done" : "In Progress", systemImage: clip.isDone ? "checkmark.circle.fill" : "circle") {
+                        model.toggleDone(clip)
+                    }
+                    .buttonStyle(.borderless)
+                    .help(clip.isDone ? "Mark In Progress" : "Mark Done")
                 }
-                Spacer(minLength: Space.xs)
-                Button(clip.isDone ? "Done" : "In Progress", systemImage: clip.isDone ? "checkmark.circle.fill" : "circle") {
-                    model.toggleDone(clip)
+                .tag(clip.id)
+                .contextMenu {
+                    Button(clip.isDone ? "Mark In Progress" : "Mark Done") { model.toggleDone(clip) }
                 }
-                .buttonStyle(.borderless)
-                .help(clip.isDone ? "Mark In Progress" : "Mark Done")
             }
-            .tag(clip.id)
-            .contextMenu {
-                Button(clip.isDone ? "Mark In Progress" : "Mark Done") { model.toggleDone(clip) }
-            }
-        }
-        .overlay {
-            if model.clips.isEmpty {
-                ContentUnavailableView("No Clips Yet", systemImage: "bookmark", description: Text("Play a video and save an interesting range."))
+            .overlay {
+                if model.clips.isEmpty {
+                    ContentUnavailableView("No Clips Yet", systemImage: "bookmark", description: Text("Play a video and save an interesting range."))
+                } else if visibleClips.isEmpty {
+                    ContentUnavailableView("No Matching Clips", systemImage: "magnifyingglass",
+                                           description: Text("Try a different search phrase."))
+                }
             }
         }
         .navigationTitle("Clips")

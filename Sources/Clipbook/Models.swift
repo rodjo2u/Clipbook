@@ -27,6 +27,8 @@ final class AppModel {
     var selectedVideoPath: String?
     var selectedClipID: UUID?
     var videoJump: VideoJump?
+    var videoSearch = ""
+    var clipSearch = ""
     var videos: [VideoFile] = []
     var clips: [SavedClip] = []
     var libraryFolder: URL?
