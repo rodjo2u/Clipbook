@@ -1,3 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <rect x="262" y="372" width="500" height="380" rx="72" fill="#FFFFFF"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M300 324h424a104 104 0 0 1 104 104v192a104 104 0 0 1-104 104H300a104 104 0 0 1-104-104V428a104 104 0 0 1 104-104Zm4 68a40 40 0 0 0-40 40v184a40 40 0 0 0 40 40h416a40 40 0 0 0 40-40V432a40 40 0 0 0-40-40H304Z"/>
+  <path d="M446 438c0-12 13-20 24-14l138 72c12 6 12 22 0 28l-138 72c-11 6-24-2-24-14V438Z" fill="#FFFFFF"/>
+  <rect x="324" y="602" width="376" height="16" rx="8" fill="#FFFFFF" opacity="0.48"/>
+  <rect x="380" y="596" width="264" height="28" rx="14" fill="#FFFFFF"/>
+  <rect x="364" y="574" width="24" height="72" rx="12" fill="#FFFFFF"/>
+  <rect x="636" y="574" width="24" height="72" rx="12" fill="#FFFFFF"/>
 </svg>

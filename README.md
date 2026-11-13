@@ -4,7 +4,7 @@ Clipbook is a native macOS 26 app for saving named moments from videos and track
 
 ## Open the app
 
-Run `./build.sh`, then open `Build/Clipbook.app` in Finder. The build script uses the locally installed Command Line Tools and signs the app for local use. If Xcode's `actool` is available, it also compiles the included icon. `./build.sh --release` requests an optimized build when the local toolchain supports it.
+Run `./build.sh`, then open `Build/Clipbook.app` in Finder. The build script uses the locally installed Command Line Tools and signs the app for local use. The icon is included as a standard `.icns`; Xcode's `actool` can also compile its layered Liquid Glass source. `./build.sh --release` requests an optimized build when the local toolchain supports it.
 
 ## Use it
 

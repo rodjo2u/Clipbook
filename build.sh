@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds Clipbook and packages it at Build/Clipbook.app.
 #
-# Usage: ./build.sh            release build, install
+# Usage: ./build.sh            debug build, package
 #        ./build.sh --debug    debug build, install
 #        ./build.sh --release  optimized build, when the toolchain supports dSYM generation
 #        ./build.sh --open     install, then quit the running copy and open the new one
@@ -47,13 +47,16 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/$name"
 sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" "$here/Info.plist.in" > "$app/Contents/Info.plist"
-# The icon: Icon/AppIcon.icon -> Resources/Assets.car + AppIcon.icns, rebuilt when it changed.
-if [[ -d "$here/Icon/AppIcon.icon" ]] && xcrun --find actool >/dev/null 2>&1; then
+# The layered icon uses actool when available, with an icns fallback otherwise.
+if [[ -d "$here/Icon/AppIcon.icon" ]]; then
   car="$here/Resources/Assets.car"
-  if [[ ! -f "$car" || -n "$(find "$here/Icon/AppIcon.icon" -newer "$car" | head -1)" ]]; then
+  icns="$here/Resources/AppIcon.icns"
+  if [[ ! -f "$icns" || -n "$(find "$here/Icon/AppIcon.icon" "$here/tools/make_fallback_icon.swift" -newer "$icns" | head -1)" ]] \
+    || { xcrun --find actool >/dev/null 2>&1 && [[ ! -f "$car" ]]; }; then
     "$here/tools/make_icon.sh"
   fi
-  cp -X "$car" "$here/Resources/AppIcon.icns" "$app/Contents/Resources/"
+  cp -X "$icns" "$app/Contents/Resources/"
+  if [[ -f "$car" ]]; then cp -X "$car" "$app/Contents/Resources/"; fi
 fi
 xattr -cr "$app" 2>/dev/null || true
 codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing signature" || true
