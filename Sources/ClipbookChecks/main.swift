@@ -1,4 +1,5 @@
 import ClipbookKit
+import AVFoundation
 import Darwin
 import Foundation
 
@@ -41,6 +42,17 @@ var done = clip
 done.isDone = true
 try Store.save([done])
 check("Done status persists on disk", Store.load().first?.isDone == true)
+
+if let videoPath = ProcessInfo.processInfo.environment["CLIPBOOK_CHECK_VIDEO"] {
+    let source = URL(fileURLWithPath: videoPath)
+    let sourceDuration = try await AVURLAsset(url: source).load(.duration).seconds
+    check("sample source is longer than clip", sourceDuration > 3)
+    let range = SavedClip(videoPath: videoPath, name: "Playback range", start: 1, end: 3)
+    let item = try await ClipPlayback.makeItem(for: range)
+    let clipDuration = try await item.asset.load(.duration).seconds
+    check("virtual clip timeline starts at zero and lasts two seconds", abs(clipDuration - 2) < 0.1)
+    check("virtual clip leaves source file in place", FileManager.default.fileExists(atPath: videoPath))
+}
 
 print(failures == 0 ? "CORE CHECKS PASS" : "CORE CHECKS FAIL: \(failures)")
 if failures > 0 { exit(1) }

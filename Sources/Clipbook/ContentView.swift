@@ -253,6 +253,7 @@ private struct ClipReviewView: View {
     @Environment(AppModel.self) private var model
     let clip: SavedClip
     @State private var player = AVPlayer()
+    @State private var playbackError: String?
 
     var body: some View {
         ScrollView {
@@ -271,12 +272,15 @@ private struct ClipReviewView: View {
                         LabeledContent("Start", value: Timecode.format(clip.start))
                         LabeledContent("End", value: Timecode.format(clip.end))
                         Spacer()
-                        Button("Play from Start", systemImage: "play.fill") {
-                            player.seek(to: CMTime(seconds: clip.start, preferredTimescale: 600))
+                        Button("Play Clip", systemImage: "play.fill") {
+                            player.seek(to: .zero)
                             player.play()
                         }
                     }
                     .gridProbe("range", area: "clipDetail")
+                    if let playbackError {
+                        Text(playbackError).foregroundStyle(.red)
+                    }
                 } else {
                     ContentUnavailableView("Video Unavailable", systemImage: "video.slash", description: Text("The source video could not be found at its saved location."))
                         .gridProbe("unavailable", area: "clipDetail")
@@ -294,10 +298,13 @@ private struct ClipReviewView: View {
         .navigationTitle(clip.name)
         .task(id: clip.id) {
             guard FileManager.default.fileExists(atPath: clip.videoPath) else { return }
-            let item = AVPlayerItem(url: URL(fileURLWithPath: clip.videoPath))
-            item.forwardPlaybackEndTime = CMTime(seconds: clip.end, preferredTimescale: 600)
-            player.replaceCurrentItem(with: item)
-            player.seek(to: CMTime(seconds: clip.start, preferredTimescale: 600))
+            do {
+                player.replaceCurrentItem(with: try await ClipPlayback.makeItem(for: clip))
+                await player.seek(to: .zero)
+                playbackError = nil
+            } catch {
+                playbackError = "Unable to play this clip. Check the source video and saved times."
+            }
         }
         .onDisappear { player.pause() }
     }
