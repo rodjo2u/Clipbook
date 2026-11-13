@@ -16,11 +16,17 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     var symbol: String { self == .videos ? "play.rectangle" : "bookmark" }
 }
 
+struct VideoJump: Equatable {
+    let videoPath: String
+    let time: Double
+}
+
 @Observable
 final class AppModel {
     var sidebar: SidebarItem? = .videos
     var selectedVideoPath: String?
     var selectedClipID: UUID?
+    var videoJump: VideoJump?
     var videos: [VideoFile] = []
     var clips: [SavedClip] = []
     var libraryFolder: URL?
@@ -105,6 +111,18 @@ final class AppModel {
         guard let index = clips.firstIndex(where: { $0.id == clip.id }) else { return }
         clips[index].isDone.toggle()
         saveClips()
+    }
+
+    /// Returns a message when the clip's source is outside the current library.
+    func goToVideo(_ clip: SavedClip) -> String? {
+        if !videos.contains(where: { $0.id == clip.videoPath }) { refreshLibrary() }
+        guard videos.contains(where: { $0.id == clip.videoPath }) else {
+            return "This video is not in the current library folder. Choose its folder to open it here."
+        }
+        videoJump = VideoJump(videoPath: clip.videoPath, time: clip.start)
+        selectedVideoPath = clip.videoPath
+        sidebar = .videos
+        return nil
     }
 
     private func saveClips() {

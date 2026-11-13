@@ -9,3 +9,4 @@
 | Done | A clip the user has mastered | Deleted |
 | Start | The first timestamp of a clip | Playback start |
 | End | The last timestamp of a clip | Playback end |
+| Go to Video | Open the full source video at a clip's Start time | Play Clip |

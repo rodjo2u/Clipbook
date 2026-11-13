@@ -196,8 +196,17 @@ private struct VideoDetailView: View {
             player.replaceCurrentItem(with: AVPlayerItem(url: video.url))
             do {
                 let loaded = try await AVURLAsset(url: video.url).load(.duration).seconds
-                if loaded.isFinite && loaded > 0 { duration = loaded; videoLoadError = nil }
-                else { duration = nil; videoLoadError = "Unable to read this video. Check the file and format." }
+                if loaded.isFinite && loaded > 0 {
+                    duration = loaded
+                    videoLoadError = nil
+                    if let jump = model.videoJump, jump.videoPath == video.id {
+                        await player.seek(to: CMTime(seconds: min(jump.time, loaded), preferredTimescale: 600))
+                        model.videoJump = nil
+                    }
+                } else {
+                    duration = nil
+                    videoLoadError = "Unable to read this video. Check the file and format."
+                }
             } catch {
                 duration = nil
                 videoLoadError = "Unable to read this video. Check the file and format."
@@ -254,6 +263,7 @@ private struct ClipReviewView: View {
     let clip: SavedClip
     @State private var player = AVPlayer()
     @State private var playbackError: String?
+    @State private var navigationError: String?
 
     var body: some View {
         ScrollView {
@@ -268,18 +278,30 @@ private struct ClipReviewView: View {
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .frame(maxHeight: 440)
                         .gridProbe("player", area: "clipDetail")
-                    HStack(spacing: Space.xxl) {
+                    HStack(spacing: Space.sm) {
                         Button("Play Clip", systemImage: "play.fill") {
                             player.seek(to: .zero)
                             player.play()
                         }
-                        Spacer()
-                        LabeledContent("Start", value: Timecode.format(clip.start))
-                        LabeledContent("End", value: Timecode.format(clip.end))
+                        Button("Go to Video", systemImage: "arrow.right") {
+                            navigationError = model.goToVideo(clip)
+                        }
+                        Spacer(minLength: Space.xs)
+                        VStack(alignment: .trailing, spacing: Space.xs) {
+                            Text("Start").font(.caption).foregroundStyle(.secondary)
+                            Text(Timecode.format(clip.start)).monospacedDigit()
+                        }
+                        VStack(alignment: .trailing, spacing: Space.xs) {
+                            Text("End").font(.caption).foregroundStyle(.secondary)
+                            Text(Timecode.format(clip.end)).monospacedDigit()
+                        }
                     }
                     .gridProbe("range", area: "clipDetail")
                     if let playbackError {
                         Text(playbackError).foregroundStyle(.red)
+                    }
+                    if let navigationError {
+                        Text(navigationError).foregroundStyle(.red)
                     }
                 } else {
                     ContentUnavailableView("Video Unavailable", systemImage: "video.slash", description: Text("The source video could not be found at its saved location."))

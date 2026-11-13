@@ -55,6 +55,7 @@ Acceptance:
 - [manual] Clips lists names, source video, range, and status.
 - [manual] Selecting a clip opens its source video at the saved start.
 - [manual] The clip player shows a timeline from 00:00 to the range length without creating a media copy.
+- [manual] Go to Video selects the source in Videos and seeks to the saved Start time.
 UX:
 - Flow: Clips -> select a clip -> source video opens at Start.
 - Surface: sidebar Clips page with a selectable list and playback detail.
