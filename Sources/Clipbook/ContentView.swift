@@ -148,7 +148,7 @@ private struct VideoDetailView: View {
                     Text(video.filename).font(.subheadline).foregroundStyle(.secondary)
                 }
                 .gridProbe("title", area: "videoDetail")
-                VideoPlayer(player: player)
+                NativeVideoPlayer(player: player)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .frame(maxHeight: 440)
                     .accessibilityLabel("Video player for \(video.name)")
@@ -263,7 +263,7 @@ private struct ClipReviewView: View {
                 }
                 .gridProbe("title", area: "clipDetail")
                 if FileManager.default.fileExists(atPath: clip.videoPath) {
-                    VideoPlayer(player: player)
+                    NativeVideoPlayer(player: player)
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .frame(maxHeight: 440)
                         .gridProbe("player", area: "clipDetail")
@@ -300,5 +300,22 @@ private struct ClipReviewView: View {
             player.seek(to: CMTime(seconds: clip.start, preferredTimescale: 600))
         }
         .onDisappear { player.pause() }
+    }
+}
+
+/// AVPlayerView supplies the native Mac transport and scrubbing controls.
+/// This bridge avoids a macOS 26 runtime crash in SwiftUI's VideoPlayer.
+private struct NativeVideoPlayer: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .inline
+        view.player = player
+        return view
+    }
+
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        if view.player !== player { view.player = player }
     }
 }
