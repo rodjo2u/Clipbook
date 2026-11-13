@@ -10,12 +10,6 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            @Bindable var model = model
-            List(SidebarItem.allCases, selection: $model.sidebar) { page in
-                Label(page.title, systemImage: page.symbol).tag(page)
-            }
-            .navigationSplitViewColumnWidth(min: 172, ideal: 196)
-        } content: {
             if model.sidebar == .clips { ClipListView() }
             else { VideoListView() }
         } detail: {
@@ -28,18 +22,26 @@ struct ContentView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button(
-                    columnVisibility == .detailOnly ? "Show Lists" : "Expand Video",
-                    systemImage: columnVisibility == .detailOnly
-                        ? "arrow.down.right.and.arrow.up.left"
-                        : "arrow.up.left.and.arrow.down.right"
-                ) {
-                    columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
+            ToolbarItemGroup(placement: .navigation) {
+                ForEach(SidebarItem.allCases) { page in
+                    Button {
+                        if model.sidebar == page {
+                            columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
+                        } else {
+                            model.sidebar = page
+                            columnVisibility = .all
+                        }
+                    } label: {
+                        Label(page.title, systemImage: model.sidebar == page ? page.symbol + ".fill" : page.symbol)
+                    }
+                    .labelStyle(.iconOnly)
+                    .help(model.sidebar == page && columnVisibility != .detailOnly
+                          ? "Hide \(page.title) list to expand the video"
+                          : "Show \(page.title) list")
                 }
-                .help(columnVisibility == .detailOnly ? "Show the video and clip lists" : "Give the video more space")
             }
         }
+        .toolbar(removing: .sidebarToggle)
         .task {
             SeedData.insertIfRequested(into: model)
             SelfTest.runIfRequested(model: model)
