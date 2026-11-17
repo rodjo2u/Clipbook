@@ -178,6 +178,7 @@ private struct VideoDetailView: View {
     let video: VideoFile
     let listHidden: Bool
     @State private var player = AVPlayer()
+    @State private var playbackSpeed: Float = 1
     @State private var duration: Double?
     @State private var videoLoadError: String?
     @State private var clipName = ""
@@ -197,11 +198,14 @@ private struct VideoDetailView: View {
                     Text(video.filename).font(.subheadline).foregroundStyle(.secondary)
                 }
                 .gridProbe("title", area: "videoDetail")
-                NativeVideoPlayer(player: player)
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .frame(maxWidth: listHidden ? 960 : nil, alignment: .leading)
-                    .accessibilityLabel("Video player for \(video.name)")
-                    .gridProbe("player", area: "videoDetail")
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    NativeVideoPlayer(player: player)
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .frame(maxWidth: listHidden ? 960 : nil, alignment: .leading)
+                        .accessibilityLabel("Video player for \(video.name)")
+                    PlaybackSpeedControl(player: player, speed: $playbackSpeed)
+                }
+                .gridProbe("player", area: "videoDetail")
                 if let videoLoadError {
                     Text(videoLoadError).foregroundStyle(.red)
                 }
@@ -308,6 +312,7 @@ private struct ClipReviewView: View {
     let clip: SavedClip
     let listHidden: Bool
     @State private var player = AVPlayer()
+    @State private var playbackSpeed: Float = 1
     @State private var playbackError: String?
     @State private var navigationError: String?
 
@@ -320,10 +325,13 @@ private struct ClipReviewView: View {
                 }
                 .gridProbe("title", area: "clipDetail")
                 if FileManager.default.fileExists(atPath: clip.videoPath) {
-                    NativeVideoPlayer(player: player)
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .frame(maxWidth: listHidden ? 960 : nil, alignment: .leading)
-                        .gridProbe("player", area: "clipDetail")
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        NativeVideoPlayer(player: player)
+                            .aspectRatio(16 / 9, contentMode: .fit)
+                            .frame(maxWidth: listHidden ? 960 : nil, alignment: .leading)
+                        PlaybackSpeedControl(player: player, speed: $playbackSpeed)
+                    }
+                    .gridProbe("player", area: "clipDetail")
                     HStack(spacing: Space.sm) {
                         Button("Play Clip", systemImage: "play.fill") {
                             player.seek(to: .zero)
@@ -375,6 +383,28 @@ private struct ClipReviewView: View {
             }
         }
         .onDisappear { player.pause() }
+    }
+}
+
+private struct PlaybackSpeedControl: View {
+    let player: AVPlayer
+    @Binding var speed: Float
+
+    var body: some View {
+        Picker("Speed", selection: $speed) {
+            ForEach([Float(0.25), 0.5, 0.75, 1, 1.25, 1.5, 2], id: \.self) { rate in
+                Text(String(format: "%g×", rate)).tag(rate)
+            }
+        }
+        .pickerStyle(.menu)
+        .frame(width: 120)
+        .help("Playback speed")
+        .onAppear { player.defaultRate = speed }
+        .onChange(of: speed) { _, newSpeed in
+            let wasPlaying = player.timeControlStatus != .paused
+            player.defaultRate = newSpeed
+            if wasPlaying { player.rate = newSpeed }
+        }
     }
 }
 
