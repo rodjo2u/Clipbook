@@ -27,6 +27,8 @@ struct ContentView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
+                Button("Choose Library Folder…", systemImage: "folder") { model.chooseLibraryFolder() }
+                    .help("Choose the folder containing your videos")
                 ForEach(SidebarItem.allCases) { page in
                     Button {
                         if model.sidebar == page {
@@ -108,17 +110,6 @@ private struct VideoListView: View {
         }
         .navigationTitle("Videos")
         .navigationSplitViewColumnWidth(min: 260, ideal: 320)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Choose Library Folder…", systemImage: "folder") { model.chooseLibraryFolder() }
-                    .help("Choose the folder containing your videos")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button("Refresh Library", systemImage: "arrow.clockwise") { model.refreshLibrary() }
-                    .disabled(model.libraryFolder == nil)
-                    .help("Scan the library folder for videos")
-            }
-        }
     }
 }
 
