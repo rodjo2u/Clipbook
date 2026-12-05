@@ -472,12 +472,15 @@ private struct PlaybackControlRow: View {
     @Binding var speed: Float
     let duration: Double?
     var playButtonTitle = "Play"
+    @State private var scrubPosition: Double?
+    @State private var seekRequestID = 0
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { _ in
             let rawTime = player.currentTime().seconds
             let elapsed = rawTime.isFinite ? max(0, rawTime) : 0
             let total = duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0
+            let displayedTime = min(scrubPosition ?? elapsed, total)
             let isPlaying = player.timeControlStatus != .paused
 
             HStack(spacing: Space.sm) {
@@ -485,7 +488,7 @@ private struct PlaybackControlRow: View {
                     if isPlaying {
                         player.pause()
                     } else {
-                        if total > 0 && elapsed >= total {
+                        if total > 0 && displayedTime >= total {
                             player.seek(to: .zero)
                         }
                         player.play()
@@ -496,14 +499,36 @@ private struct PlaybackControlRow: View {
                 }
                 .help(isPlaying ? pauseTitle : playButtonTitle)
 
-                Slider(value: Binding(
-                    get: { min(elapsed, total) },
-                    set: { player.seek(to: CMTime(seconds: $0, preferredTimescale: 600)) }
-                ), in: 0...max(total, 0.01))
+                Slider(
+                    value: Binding(
+                        get: { displayedTime },
+                        set: { scrubPosition = min(max($0, 0), total) }
+                    ),
+                    in: 0...max(total, 0.01),
+                    onEditingChanged: { isEditing in
+                        if isEditing {
+                            seekRequestID += 1
+                            scrubPosition = displayedTime
+                        } else if let target = scrubPosition {
+                            seekRequestID += 1
+                            let requestID = seekRequestID
+                            Task { @MainActor in
+                                let finished = await player.seek(
+                                    to: CMTime(seconds: target, preferredTimescale: 600),
+                                    toleranceBefore: .zero,
+                                    toleranceAfter: .zero
+                                )
+                                if finished && requestID == seekRequestID {
+                                    scrubPosition = nil
+                                }
+                            }
+                        }
+                    }
+                )
                 .disabled(total == 0)
                 .accessibilityLabel("Playback position")
 
-                Text("\(Timecode.format(min(elapsed, total))) / \(Timecode.format(total))")
+                Text("\(Timecode.format(displayedTime)) / \(Timecode.format(total))")
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
