@@ -115,6 +115,22 @@ final class AppModel {
         saveClips()
     }
 
+    func deleteClip(_ clip: SavedClip) {
+        guard let index = clips.firstIndex(where: { $0.id == clip.id }) else { return }
+        clips.remove(at: index)
+        if selectedClipID == clip.id { selectedClipID = nil }
+        saveClips()
+    }
+
+    func renameClip(_ clip: SavedClip, to name: String) {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty,
+              let index = clips.firstIndex(where: { $0.id == clip.id }),
+              clips[index].name != cleanName else { return }
+        clips[index].name = cleanName
+        saveClips()
+    }
+
     /// Returns a message when the clip's source is outside the current library.
     func goToVideo(_ clip: SavedClip) -> String? {
         if !videos.contains(where: { $0.id == clip.videoPath }) { refreshLibrary() }

@@ -15,12 +15,12 @@ struct ContentView: View {
         } detail: {
             if model.sidebar == .clips {
                 if let clip = model.selectedClip {
-                    ClipReviewView(clip: clip, listHidden: columnVisibility == .detailOnly).id(clip.id)
+                    ClipReviewView(clip: clip).id(clip.id)
                 }
                 else { ContentUnavailableView("Select a Clip", systemImage: "bookmark", description: Text("Choose a saved clip to review it.")) }
             } else {
                 if let video = model.selectedVideo {
-                    VideoDetailView(video: video, listHidden: columnVisibility == .detailOnly).id(video.id)
+                    VideoDetailView(video: video).id(video.id)
                 }
                 else { ContentUnavailableView("Select a Video", systemImage: "play.rectangle", description: Text("Choose a video from the library to play it.")) }
             }
@@ -131,7 +131,7 @@ private struct ClipListView: View {
             List(visibleClips, selection: $model.selectedClipID) { clip in
                 HStack(spacing: Space.sm) {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(clip.name).lineLimit(1).help(clip.name)
+                        ClipNameEditor(clip: clip)
                         Text("\(clip.videoName) · \(Timecode.format(clip.start))–\(Timecode.format(clip.end))")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -148,6 +148,10 @@ private struct ClipListView: View {
                 .tag(clip.id)
                 .contextMenu {
                     Button(clip.isDone ? "Mark In Progress" : "Mark Done") { model.toggleDone(clip) }
+                    Divider()
+                    Button("Delete Clip", systemImage: "trash", role: .destructive) {
+                        model.deleteClip(clip)
+                    }
                 }
             }
             .overlay {
@@ -164,14 +168,62 @@ private struct ClipListView: View {
     }
 }
 
+private struct ClipNameEditor: View {
+    @Environment(AppModel.self) private var model
+    let clip: SavedClip
+    @State private var isEditing = false
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Group {
+            if isEditing {
+                TextField("Clip name", text: $draft)
+                    .lineLimit(1)
+                    .focused($isFocused)
+                    .onSubmit(commit)
+                    .onExitCommand(perform: cancel)
+                    .onAppear { isFocused = true }
+                    .onChange(of: isFocused) { wasFocused, isFocused in
+                        if wasFocused && !isFocused && isEditing { commit() }
+                    }
+            } else {
+                Text(clip.name)
+                    .lineLimit(1)
+                    .help("Double-click to rename \(clip.name)")
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) {
+                        draft = clip.name
+                        isEditing = true
+                    }
+            }
+        }
+        .onChange(of: clip.name) { _, newName in
+            if !isEditing { draft = newName }
+        }
+    }
+
+    private func commit() {
+        model.renameClip(clip, to: draft)
+        isEditing = false
+        isFocused = false
+    }
+
+    private func cancel() {
+        draft = clip.name
+        isEditing = false
+        isFocused = false
+    }
+}
+
 private struct VideoDetailView: View {
     @Environment(AppModel.self) private var model
     let video: VideoFile
-    let listHidden: Bool
     @State private var player = AVPlayer()
     @State private var playbackSpeed: Float = 1
     @State private var duration: Double?
     @State private var videoLoadError: String?
+    @FocusState private var isClipNameFocused: Bool
     @State private var clipName = ""
     @State private var startText = "00:00"
     @State private var endText = "00:00"
@@ -182,58 +234,64 @@ private struct VideoDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.xxl) {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(video.name).font(.title2.weight(.semibold)).lineLimit(2)
-                    Text(video.filename).font(.subheadline).foregroundStyle(.secondary)
-                }
-                .gridProbe("title", area: "videoDetail")
-                VStack(alignment: .leading, spacing: Space.sm) {
-                    NativeVideoPlayer(player: player)
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .frame(maxWidth: listHidden ? 960 : nil, alignment: .leading)
-                        .accessibilityLabel("Video player for \(video.name)")
-                    PlaybackSpeedControl(player: player, speed: $playbackSpeed)
-                }
-                .gridProbe("player", area: "videoDetail")
-                if let videoLoadError {
-                    Text(videoLoadError).foregroundStyle(.red)
-                }
-                clipEditor.gridProbe("editor", area: "videoDetail")
-                VStack(alignment: .leading, spacing: Space.md) {
-                    Text("Saved Clips").font(.headline)
-                    if videoClips.isEmpty {
-                        Text("No clips saved from this video yet.").foregroundStyle(.secondary)
-                    } else {
-                        ForEach(videoClips) { clip in
-                            HStack(spacing: Space.md) {
-                                Button {
-                                    player.seek(to: CMTime(seconds: clip.start, preferredTimescale: 600))
-                                    player.play()
-                                } label: {
-                                    Label(clip.name, systemImage: "play.fill")
+        GeometryReader { geometry in
+            let playbackBarHeight: CGFloat = 40
+            let playerHeight = max(0, geometry.size.height - playbackBarHeight - Space.margin * 2)
+            let playerWidth = max(0, geometry.size.width - Space.margin * 2)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.xxl) {
+                        NativeVideoPlayer(player: player)
+                            .frame(width: playerWidth, height: playerHeight)
+                            .accessibilityLabel("Video player for \(video.name)")
+                            .gridProbe("player", area: "videoDetail")
+                        if let videoLoadError {
+                            Text(videoLoadError).foregroundStyle(.red)
+                        }
+                        clipEditor.gridProbe("editor", area: "videoDetail")
+                        VStack(alignment: .leading, spacing: Space.md) {
+                            Text("Saved Clips").font(.headline)
+                            if videoClips.isEmpty {
+                                Text("No clips saved from this video yet.").foregroundStyle(.secondary)
+                            } else {
+                                ForEach(videoClips) { clip in
+                                    HStack(spacing: Space.md) {
+                                        Button {
+                                            player.seek(to: CMTime(seconds: clip.start, preferredTimescale: 600))
+                                            player.play()
+                                        } label: {
+                                            Label(clip.name, systemImage: "play.fill")
+                                        }
+                                        .buttonStyle(.plain)
+                                        Spacer()
+                                        Text("\(Timecode.format(clip.start))–\(Timecode.format(clip.end))")
+                                            .monospacedDigit()
+                                            .foregroundStyle(.secondary)
+                                        Button(clip.isDone ? "Done" : "In Progress", systemImage: clip.isDone ? "checkmark.circle.fill" : "circle") {
+                                            model.toggleDone(clip)
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .help(clip.isDone ? "Mark In Progress" : "Mark Done")
+                                    }
                                 }
-                                .buttonStyle(.plain)
-                                Spacer()
-                                Text("\(Timecode.format(clip.start))–\(Timecode.format(clip.end))")
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
-                                Button(clip.isDone ? "Done" : "In Progress", systemImage: clip.isDone ? "checkmark.circle.fill" : "circle") {
-                                    model.toggleDone(clip)
-                                }
-                                .buttonStyle(.borderless)
-                                .help(clip.isDone ? "Mark In Progress" : "Mark Done")
                             }
                         }
+                        .gridProbe("savedClips", area: "videoDetail")
+                        if let saveError = model.saveError { Text(saveError).foregroundStyle(.red) }
                     }
+                    .padding(Space.margin)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .gridArea("videoDetail")
                 }
-                .gridProbe("savedClips", area: "videoDetail")
-                if let saveError = model.saveError { Text(saveError).foregroundStyle(.red) }
+                PlaybackControlRow(player: player, speed: $playbackSpeed, duration: duration)
+                    .padding(.horizontal, Space.margin)
+                    .padding(.vertical, Space.sm)
             }
-            .padding(Space.margin)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .gridArea("videoDetail")
+            .playbackKeyboardControls(
+                player: player,
+                duration: duration,
+                isEditingText: isClipNameFocused
+            )
         }
         .navigationTitle(video.name)
         .task(id: video.id) {
@@ -264,6 +322,7 @@ private struct VideoDetailView: View {
             Text("New Clip").font(.headline)
             TextField("Clip Name", text: $clipName)
                 .accessibilityLabel("Clip Name")
+                .focused($isClipNameFocused)
             HStack(spacing: Space.md) {
                 LabeledContent("Start") {
                     TimecodeField(text: $startText, maximum: duration, accessibilityLabel: "Start time")
@@ -301,66 +360,75 @@ private struct VideoDetailView: View {
 private struct ClipReviewView: View {
     @Environment(AppModel.self) private var model
     let clip: SavedClip
-    let listHidden: Bool
     @State private var player = AVPlayer()
     @State private var playbackSpeed: Float = 1
     @State private var playbackError: String?
     @State private var navigationError: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.xxl) {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(clip.name).font(.title2.weight(.semibold))
-                    Text(clip.videoName).foregroundStyle(.secondary)
+        GeometryReader { geometry in
+            let sourceAvailable = FileManager.default.fileExists(atPath: clip.videoPath)
+            let actionBarHeight: CGFloat = 40
+            let playbackBarHeight: CGFloat = sourceAvailable ? 40 : 0
+            let playerHeight = max(0, geometry.size.height - actionBarHeight - playbackBarHeight - Space.margin * 2)
+            let playerWidth = max(0, geometry.size.width - Space.margin * 2)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.xxl) {
+                        if sourceAvailable {
+                            NativeVideoPlayer(player: player)
+                                .frame(width: playerWidth, height: playerHeight)
+                                .gridProbe("player", area: "clipDetail")
+                            HStack(spacing: Space.md) {
+                                LabeledContent("Start", value: Timecode.format(clip.start))
+                                LabeledContent("End", value: Timecode.format(clip.end))
+                            }
+                            .gridProbe("range", area: "clipDetail")
+                            if let playbackError {
+                                Text(playbackError).foregroundStyle(.red)
+                            }
+                        } else {
+                            ContentUnavailableView("Video Unavailable", systemImage: "video.slash", description: Text("The source video could not be found at its saved location."))
+                                .gridProbe("unavailable", area: "clipDetail")
+                        }
+                        if let navigationError {
+                            Text(navigationError).foregroundStyle(.red)
+                        }
+                        if let saveError = model.saveError { Text(saveError).foregroundStyle(.red) }
+                    }
+                    .padding(Space.margin)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .gridArea("clipDetail")
                 }
-                .gridProbe("title", area: "clipDetail")
-                if FileManager.default.fileExists(atPath: clip.videoPath) {
-                    VStack(alignment: .leading, spacing: Space.sm) {
-                        NativeVideoPlayer(player: player)
-                            .aspectRatio(16 / 9, contentMode: .fit)
-                            .frame(maxWidth: listHidden ? 960 : nil, alignment: .leading)
-                        PlaybackSpeedControl(player: player, speed: $playbackSpeed)
+                HStack(spacing: Space.md) {
+                    Button(clip.isDone ? "Mark In Progress" : "Mark as Done", systemImage: clip.isDone ? "arrow.uturn.backward.circle" : "checkmark.circle") {
+                        model.toggleDone(clip)
                     }
-                    .gridProbe("player", area: "clipDetail")
-                    HStack(spacing: Space.sm) {
-                        Button("Play Clip", systemImage: "play.fill") {
-                            player.seek(to: .zero)
-                            player.play()
-                        }
-                        Button("Go to Video", systemImage: "arrow.right") {
-                            navigationError = model.goToVideo(clip)
-                        }
-                        Spacer(minLength: Space.xs)
-                        VStack(alignment: .trailing, spacing: Space.xs) {
-                            Text("Start").font(.caption).foregroundStyle(.secondary)
-                            Text(Timecode.format(clip.start)).monospacedDigit()
-                        }
-                        VStack(alignment: .trailing, spacing: Space.xs) {
-                            Text("End").font(.caption).foregroundStyle(.secondary)
-                            Text(Timecode.format(clip.end)).monospacedDigit()
-                        }
+                    .help(clip.isDone ? "Mark In Progress" : "Mark as Done")
+                    .gridProbe("status", area: "clipActions", edge: nil)
+
+                    Button("Go to Video", systemImage: "arrow.right") {
+                        navigationError = model.goToVideo(clip)
                     }
-                    .gridProbe("range", area: "clipDetail")
-                    if let playbackError {
-                        Text(playbackError).foregroundStyle(.red)
-                    }
-                    if let navigationError {
-                        Text(navigationError).foregroundStyle(.red)
-                    }
-                } else {
-                    ContentUnavailableView("Video Unavailable", systemImage: "video.slash", description: Text("The source video could not be found at its saved location."))
-                        .gridProbe("unavailable", area: "clipDetail")
+                    .gridProbe("goToVideo", area: "clipActions", edge: nil)
+                    Spacer()
                 }
-                Button(clip.isDone ? "Mark In Progress" : "Mark Done", systemImage: clip.isDone ? "circle" : "checkmark.circle") {
-                    model.toggleDone(clip)
+                .padding(.horizontal, Space.margin)
+                .padding(.vertical, Space.sm)
+                .gridArea("clipActions")
+
+                if sourceAvailable {
+                    PlaybackControlRow(
+                        player: player,
+                        speed: $playbackSpeed,
+                        duration: clip.end - clip.start,
+                        playButtonTitle: "Play Clip"
+                    )
+                    .padding(.horizontal, Space.margin)
+                    .padding(.vertical, Space.sm)
                 }
-                .gridProbe("status", area: "clipDetail")
-                if let saveError = model.saveError { Text(saveError).foregroundStyle(.red) }
             }
-            .padding(Space.margin)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .gridArea("clipDetail")
+            .playbackKeyboardControls(player: player, duration: clip.end - clip.start)
         }
         .navigationTitle(clip.name)
         .task(id: clip.id) {
@@ -399,14 +467,118 @@ private struct PlaybackSpeedControl: View {
     }
 }
 
-/// AVPlayerView supplies the native Mac transport and scrubbing controls.
+private struct PlaybackControlRow: View {
+    let player: AVPlayer
+    @Binding var speed: Float
+    let duration: Double?
+    var playButtonTitle = "Play"
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+            let rawTime = player.currentTime().seconds
+            let elapsed = rawTime.isFinite ? max(0, rawTime) : 0
+            let total = duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0
+            let isPlaying = player.timeControlStatus != .paused
+
+            HStack(spacing: Space.sm) {
+                Button {
+                    if isPlaying {
+                        player.pause()
+                    } else {
+                        if total > 0 && elapsed >= total {
+                            player.seek(to: .zero)
+                        }
+                        player.play()
+                    }
+                } label: {
+                    Label(isPlaying ? pauseTitle : playButtonTitle,
+                          systemImage: isPlaying ? "pause.fill" : "play.fill")
+                }
+                .help(isPlaying ? pauseTitle : playButtonTitle)
+
+                Slider(value: Binding(
+                    get: { min(elapsed, total) },
+                    set: { player.seek(to: CMTime(seconds: $0, preferredTimescale: 600)) }
+                ), in: 0...max(total, 0.01))
+                .disabled(total == 0)
+                .accessibilityLabel("Playback position")
+
+                Text("\(Timecode.format(min(elapsed, total))) / \(Timecode.format(total))")
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 104, alignment: .trailing)
+
+                PlaybackSpeedControl(player: player, speed: $speed)
+            }
+        }
+    }
+
+    private var pauseTitle: String {
+        playButtonTitle == "Play Clip" ? "Pause Clip" : "Pause"
+    }
+}
+
+private struct PlaybackKeyboardControls: ViewModifier {
+    let player: AVPlayer
+    let duration: Double?
+    let isEditingText: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focusable()
+            .onKeyPress(.space) {
+                guard !isEditingText else { return .ignored }
+                if player.timeControlStatus == .paused {
+                    player.play()
+                } else {
+                    player.pause()
+                }
+                return .handled
+            }
+            .onKeyPress(.leftArrow) {
+                guard !isEditingText else { return .ignored }
+                skip(by: -5)
+                return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                guard !isEditingText else { return .ignored }
+                skip(by: 5)
+                return .handled
+            }
+    }
+
+    private func skip(by seconds: Double) {
+        guard player.currentItem != nil else { return }
+        let current = player.currentTime().seconds
+        let position = current.isFinite ? max(0, current) : 0
+        let itemDuration = player.currentItem?.duration.seconds
+        let limit = duration ?? itemDuration.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        let target = max(0, position + seconds)
+        let boundedTarget = limit.map { min(target, $0) } ?? target
+        player.seek(to: CMTime(seconds: boundedTarget, preferredTimescale: 600))
+    }
+}
+
+private extension View {
+    func playbackKeyboardControls(
+        player: AVPlayer,
+        duration: Double?,
+        isEditingText: Bool = false
+    ) -> some View {
+        modifier(PlaybackKeyboardControls(player: player, duration: duration, isEditingText: isEditingText))
+    }
+}
+
+/// AVPlayerView renders the video; PlaybackControlRow provides the shared
+/// transport controls for both full videos and saved clips.
 /// This bridge avoids a macOS 26 runtime crash in SwiftUI's VideoPlayer.
 private struct NativeVideoPlayer: NSViewRepresentable {
     let player: AVPlayer
 
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
-        view.controlsStyle = .inline
+        view.controlsStyle = .none
         view.player = player
         return view
     }
