@@ -18,10 +18,13 @@ enum SelfTest {
         let folder = URL(fileURLWithPath: "/tmp/Clipbook-self-videos", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let videoURL = folder.appending(path: "Test Video.mov")
+        let renamedVideoURL = folder.appending(path: "Renamed Test Video.mov")
+        try? FileManager.default.removeItem(at: renamedVideoURL)
         _ = FileManager.default.createFile(atPath: videoURL.path, contents: Data())
         model.setLibraryFolder(folder, persist: false)
         check("library scan finds video", model.videos.contains { $0.url.resolvingSymlinksInPath() == videoURL.resolvingSymlinksInPath() })
         let video = VideoFile(url: videoURL)
+        model.selectedVideoPath = video.id
         check("empty name is rejected", model.addClip(video: video, name: " ", start: 2, end: 5, duration: 10) != nil)
         check("reversed range is rejected", model.addClip(video: video, name: "Test", start: 5, end: 2, duration: 10) != nil)
         check("range past duration is rejected", model.addClip(video: video, name: "Test", start: 2, end: 12, duration: 10) != nil)
@@ -35,7 +38,16 @@ enum SelfTest {
             check("Done status persists on disk", Store.load().first?.isDone == true)
             model.toggleDone(clip)
             check("Done can return to In Progress", Store.load().first?.isDone == false)
+            model.renameClip(clip, to: "Renamed Moment")
         }
+        check("clip name can be changed and persists", model.clips.first?.name == "Renamed Moment"
+              && Store.load().first?.name == "Renamed Moment")
+        check("video is selected before rename", model.selectedVideoPath == video.id)
+        check("video file can be renamed", model.renameVideo(video, to: "Renamed Test Video") == nil
+              && FileManager.default.fileExists(atPath: renamedVideoURL.path))
+        check("selected video follows rename", model.selectedVideoPath == renamedVideoURL.path)
+        check("saved clips follow renamed video", model.clips.first?.videoPath == renamedVideoURL.path
+              && Store.load().first?.videoPath == renamedVideoURL.path)
         print("SELFTEST complete")
         finish(code: exitCode)
     }

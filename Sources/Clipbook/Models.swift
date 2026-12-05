@@ -58,6 +58,65 @@ final class AppModel {
         selectedClipID = sortedClips.first?.id
     }
 
+    func renameVideo(_ video: VideoFile, to name: String) -> String? {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty else { return "Give the video a name." }
+        guard !cleanName.contains("/") && !cleanName.contains(":") else {
+            return "Use a video name without / or :."
+        }
+
+        let fileExtension = video.url.pathExtension
+        let nameWithExtension = cleanName.lowercased().hasSuffix(".\(fileExtension.lowercased())")
+            ? cleanName
+            : "\(cleanName).\(fileExtension)"
+        let newURL = video.url.deletingLastPathComponent().appendingPathComponent(nameWithExtension)
+        guard newURL.standardizedFileURL != video.url.standardizedFileURL else { return nil }
+        guard !FileManager.default.fileExists(atPath: newURL.path) else {
+            return "A video with that name already exists in this folder."
+        }
+        let wasSelected = selectedVideoPath == video.id
+
+        do {
+            try FileManager.default.moveItem(at: video.url, to: newURL)
+        } catch {
+            return "Unable to rename video: \(error.localizedDescription)"
+        }
+
+        let updatedClips = clips.map { clip -> SavedClip in
+            var updated = clip
+            if updated.videoPath == video.id { updated.videoPath = newURL.path }
+            return updated
+        }
+        if updatedClips != clips {
+            do {
+                try Store.save(updatedClips)
+            } catch let saveError {
+                do {
+                    try FileManager.default.moveItem(at: newURL, to: video.url)
+                } catch let rollbackError {
+                    clips = updatedClips
+                    if wasSelected { selectedVideoPath = newURL.path }
+                    if videoJump?.videoPath == video.id {
+                        videoJump = VideoJump(videoPath: newURL.path, time: videoJump?.time ?? 0)
+                    }
+                    refreshLibrary()
+                    if wasSelected { selectedVideoPath = newURL.path }
+                    return "The rename succeeded, but clip paths could not be saved or rolled back: \(saveError.localizedDescription) \(rollbackError.localizedDescription)"
+                }
+                return "Unable to save the renamed video path for its clips. The rename was rolled back: \(saveError.localizedDescription)"
+            }
+            clips = updatedClips
+        }
+
+        if wasSelected { selectedVideoPath = newURL.path }
+        if let videoJump, videoJump.videoPath == video.id {
+            self.videoJump = VideoJump(videoPath: newURL.path, time: videoJump.time)
+        }
+        refreshLibrary()
+        if wasSelected { selectedVideoPath = newURL.path }
+        return nil
+    }
+
     func chooseLibraryFolder() {
         let panel = NSOpenPanel()
         panel.title = "Choose Library Folder"

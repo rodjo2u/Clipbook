@@ -35,6 +35,6 @@ Native Mac controls with the system accent color. Keep the video and saved momen
 ## Design plan
 - Archetype: sidebar window with a video list and playback detail; Clips is a saved reference list.
 - Information architecture: Videos, Clips, Settings.
-- Commands: Choose Library Folder… (Shift-Command-O); Refresh Library (Command-R); save a clip from the inline editor; mark Done from the clip row.
+- Commands: Choose Library Folder… (Shift-Command-O); Refresh Library (Command-R); save a clip from the inline editor; mark Done from the clip row; rename videos and clips from their row context menus.
 - Empty states: choose a folder for Videos; save a range for Clips.
 - Feeling: calm and precise.

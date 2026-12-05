@@ -98,6 +98,23 @@ UX:
 - Access: both search fields have visible prompts and accessibility labels; the native clear button removes the phrase.
 Status: doing
 
+### S-007 Rename videos and clips
+As the user, I rename a video or saved clip from its right-click menu.
+Screens: videos-library, clips-library
+Depends: S-001, S-003
+Acceptance:
+- [manual] Right-clicking a video offers Rename Video…; saving changes the file name and keeps its extension.
+- [self-test] Renaming a video updates its selected path and every saved clip path that refers to it.
+- [manual] Right-clicking a clip offers Rename Clip and focuses its inline name field.
+- [manual] Return saves either name and Escape cancels; empty names and conflicting video names are rejected.
+UX:
+- Flow: right-click a video -> Rename Video… -> edit its base name -> Rename updates the video and linked clips; or right-click a clip -> Rename Clip -> edit inline -> Return saves; Escape cancels either edit.
+- Surface: a short sheet for the source file name; inline field for a clip name already shown in its row.
+- States: preserve the video extension; show file-system errors in the rename sheet; trim names and reject empty clip names.
+- Words: “Rename Video…”, “Rename Clip”, “Video name”, “Clip name”, “File extension”.
+- Access: Return confirms, Escape cancels, and the focused video-name field is ready for typing.
+Status: doing
+
 ## Later
 - Export clip references.
 - Quick keyboard capture while playing.

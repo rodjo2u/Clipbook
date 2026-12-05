@@ -59,6 +59,7 @@ struct ContentView: View {
 
 private struct VideoListView: View {
     @Environment(AppModel.self) private var model
+    @State private var videoToRename: VideoFile?
 
     private var visibleVideos: [VideoFile] {
         let clipsByVideo = Dictionary(grouping: model.clips, by: \.videoPath)
@@ -90,6 +91,11 @@ private struct VideoListView: View {
                     .lineLimit(1)
                     .help(video.url.path)
                     .tag(video.id)
+                    .contextMenu {
+                        Button("Rename Video…", systemImage: "pencil") {
+                            videoToRename = video
+                        }
+                    }
             }
             .overlay {
                 if model.videos.isEmpty {
@@ -111,6 +117,60 @@ private struct VideoListView: View {
         }
         .navigationTitle("Videos")
         .navigationSplitViewColumnWidth(min: 260, ideal: 320)
+        .sheet(item: $videoToRename) { video in
+            RenameVideoSheet(video: video)
+        }
+    }
+}
+
+private struct RenameVideoSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let video: VideoFile
+    @State private var name: String
+    @State private var error: String?
+    @FocusState private var isNameFocused: Bool
+
+    init(video: VideoFile) {
+        self.video = video
+        _name = State(initialValue: video.name)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Video name", text: $name)
+                    .focused($isNameFocused)
+                    .onSubmit(commit)
+                LabeledContent("File extension", value: ".\(video.url.pathExtension)")
+                if let error {
+                    Text(error).foregroundStyle(.red)
+                }
+            }
+            .formStyle(.grouped)
+            .fitsContent()
+            .frame(width: 420)
+            .navigationTitle("Rename Video")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Rename", action: commit)
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .onAppear { isNameFocused = true }
+        .onExitCommand { dismiss() }
+    }
+
+    private func commit() {
+        if let error = model.renameVideo(video, to: name) {
+            self.error = error
+        } else {
+            dismiss()
+        }
     }
 }
 
@@ -130,30 +190,8 @@ private struct ClipListView: View {
                 .padding(.horizontal, Space.md)
                 .padding(.vertical, Space.sm)
             List(visibleClips, selection: $model.selectedClipID) { clip in
-                HStack(spacing: Space.sm) {
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        ClipNameEditor(clip: clip)
-                        Text("\(clip.videoName) · \(Timecode.format(clip.start))–\(Timecode.format(clip.end))")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .help(clip.videoPath)
-                    }
-                    Spacer(minLength: Space.xs)
-                    Button(clip.isDone ? "Done" : "In Progress", systemImage: clip.isDone ? "checkmark.circle.fill" : "circle") {
-                        model.toggleDone(clip)
-                    }
-                    .buttonStyle(.borderless)
-                    .help(clip.isDone ? "Mark In Progress" : "Mark Done")
-                }
-                .tag(clip.id)
-                .contextMenu {
-                    Button(clip.isDone ? "Mark In Progress" : "Mark Done") { model.toggleDone(clip) }
-                    Divider()
-                    Button("Delete Clip", systemImage: "trash", role: .destructive) {
-                        model.deleteClip(clip)
-                    }
-                }
+                ClipListRow(clip: clip)
+                    .tag(clip.id)
             }
             .overlay {
                 if model.clips.isEmpty {
@@ -169,9 +207,44 @@ private struct ClipListView: View {
     }
 }
 
+private struct ClipListRow: View {
+    @Environment(AppModel.self) private var model
+    let clip: SavedClip
+    @State private var renameRequested = false
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                ClipNameEditor(clip: clip, renameRequested: $renameRequested)
+                Text("\(clip.videoName) · \(Timecode.format(clip.start))–\(Timecode.format(clip.end))")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .help(clip.videoPath)
+            }
+            Spacer(minLength: Space.xs)
+            Button(clip.isDone ? "Done" : "In Progress", systemImage: clip.isDone ? "checkmark.circle.fill" : "circle") {
+                model.toggleDone(clip)
+            }
+            .buttonStyle(.borderless)
+            .help(clip.isDone ? "Mark In Progress" : "Mark Done")
+        }
+        .contextMenu {
+            Button("Rename Clip", systemImage: "pencil") { renameRequested = true }
+            Divider()
+            Button(clip.isDone ? "Mark In Progress" : "Mark Done") { model.toggleDone(clip) }
+            Divider()
+            Button("Delete Clip", systemImage: "trash", role: .destructive) {
+                model.deleteClip(clip)
+            }
+        }
+    }
+}
+
 private struct ClipNameEditor: View {
     @Environment(AppModel.self) private var model
     let clip: SavedClip
+    @Binding var renameRequested: Bool
     @State private var isEditing = false
     @State private var draft = ""
     @FocusState private var isFocused: Bool
@@ -194,10 +267,14 @@ private struct ClipNameEditor: View {
                     .help("Double-click to rename \(clip.name)")
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) {
-                        draft = clip.name
-                        isEditing = true
+                        beginEditing()
                     }
             }
+        }
+        .onChange(of: renameRequested) { _, requested in
+            guard requested else { return }
+            beginEditing()
+            renameRequested = false
         }
         .onChange(of: clip.name) { _, newName in
             if !isEditing { draft = newName }
@@ -208,6 +285,11 @@ private struct ClipNameEditor: View {
         model.renameClip(clip, to: draft)
         isEditing = false
         isFocused = false
+    }
+
+    private func beginEditing() {
+        draft = clip.name
+        isEditing = true
     }
 
     private func cancel() {
@@ -431,7 +513,7 @@ private struct ClipReviewView: View {
             .playbackKeyboardControls(player: player, duration: clip.end - clip.start)
         }
         .navigationTitle(clip.name)
-        .task(id: clip.id) {
+        .task(id: "\(clip.id.uuidString):\(clip.videoPath)") {
             guard FileManager.default.fileExists(atPath: clip.videoPath) else { return }
             do {
                 player.replaceCurrentItem(with: try await ClipPlayback.makeItem(for: clip))
