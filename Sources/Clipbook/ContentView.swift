@@ -411,7 +411,6 @@ private struct ClipReviewView: View {
                     Button("Go to Video", systemImage: "arrow.right") {
                         navigationError = model.goToVideo(clip)
                     }
-                    .gridProbe("goToVideo", area: "clipActions", edge: nil)
                     Spacer()
                 }
                 .padding(.horizontal, Space.margin)

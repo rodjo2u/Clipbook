@@ -27,6 +27,9 @@ enum SelfTest {
         check("range past duration is rejected", model.addClip(video: video, name: "Test", start: 2, end: 12, duration: 10) != nil)
         check("valid clip is saved", model.addClip(video: video, name: "Useful Moment", start: 2, end: 5, duration: 10) == nil)
         check("clip persists on disk", Store.load().count == 1)
+        model.selectedClipID = nil
+        model.selectFirstClipIfNeeded()
+        check("first clip is selected when opening Clips", model.selectedClipID == model.sortedClips.first?.id)
         if let clip = model.clips.first {
             model.toggleDone(clip)
             check("Done status persists on disk", Store.load().first?.isDone == true)
