@@ -35,6 +35,7 @@ struct ContentView: View {
                             columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
                         } else {
                             model.sidebar = page
+                            if page == .clips { model.selectFirstClipIfNeeded() }
                             columnVisibility = .all
                         }
                     } label: {

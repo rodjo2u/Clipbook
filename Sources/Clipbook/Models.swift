@@ -53,6 +53,11 @@ final class AppModel {
     var selectedClip: SavedClip? { clips.first { $0.id == selectedClipID } }
     var sortedClips: [SavedClip] { clips.sorted { $0.createdAt > $1.createdAt } }
 
+    func selectFirstClipIfNeeded() {
+        guard selectedClip == nil else { return }
+        selectedClipID = sortedClips.first?.id
+    }
+
     func chooseLibraryFolder() {
         let panel = NSOpenPanel()
         panel.title = "Choose Library Folder"
