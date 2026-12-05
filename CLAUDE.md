@@ -15,9 +15,8 @@ and reads videos from a folder chosen by the user. It needs no server.
 
 ## Build and check
 
-- Build and package: `./build.sh`. Add `--open` to launch the new build.
-- Headless core checks: `tools/check-core.sh`.
-- Self-test (the app's real functions on a /tmp store): `tools/selftest.sh`. Exit 0 when every check passes. Add a check for every story with logic in `SelfTest.swift`.
+- Build and package: `./build.sh`.
+- Run both test suites for every code change: `tools/check-core.sh` and `tools/selftest.sh`. The self-test uses the app's real functions with a /tmp store. Add a check for every story with logic in `SelfTest.swift`.
 - After every UI change, take snapshots with sample data and look at them: `tools/snap.sh`.
   It writes `/tmp/Clipbook-shots/<page>-light.png` and `-dark.png` for every sidebar page, and `settings-<tab>-light.png` and `-dark.png` for every Settings tab, then quits. `APP_SNAPSHOT_PAGES=videos,settings tools/snap.sh` limits the pages.
   For a panel, sheet, or popover, add a capture to `Snapshot.swift` like the Settings loop.
@@ -25,6 +24,7 @@ and reads videos from a folder chosen by the user. It needs no server.
 - Never test against real clip data in `~/Library/Application Support/Clipbook/`.
 - Then check the grid: `tools/grid-lint.sh` and `swift tools/check-layout.swift /tmp/Clipbook-shots/*-layout.json`. Both print PASS.
 - A change is done when the build has no errors, the grid checks pass, and you looked at the light and dark snapshots.
+- After the build, tests, and any required snapshot checks pass, run `./build.sh --open` to rebuild, install, and restart Clipbook with the latest changes before committing and pushing.
 
 ## Design rules
 
