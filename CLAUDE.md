@@ -16,7 +16,7 @@ and reads videos from a folder chosen by the user. It needs no server.
 ## Build and check
 
 - Build and package: `./build.sh`.
-- Run both test suites for every code change: `tools/check-core.sh` and `tools/selftest.sh`. The self-test uses the app's real functions with a /tmp store. Add a check for every story with logic in `SelfTest.swift`.
+- Run both test suites for every code change: `tools/check-core.sh` and `tools/selftest.sh`. Run `tools/selftest.sh` directly; it works without elevated access and uses the app's real functions with a /tmp store. Add a check for every story with logic in `SelfTest.swift`.
 - After every UI change, take snapshots with sample data and look at them: `tools/snap.sh`.
   It writes `/tmp/Clipbook-shots/<page>-light.png` and `-dark.png` for every sidebar page, and `settings-<tab>-light.png` and `-dark.png` for every Settings tab, then quits. `APP_SNAPSHOT_PAGES=videos,settings tools/snap.sh` limits the pages.
   For a panel, sheet, or popover, add a capture to `Snapshot.swift` like the Settings loop.
@@ -50,4 +50,6 @@ The bama plugin has a skill for each step: `mac-design` (design rules),
 
 ## Git
 
-- Commit after each working change, with a message that says what the user can now do.
+- The user has authorized routine Git operations. Stage and commit each completed change, then push it to `origin/main` without asking again in chat.
+- Use SSH for the GitHub remote when configured. Reuse existing command approvals for `git add`, `git commit`, and `git push`; don't request elevated access for the self-test or other commands that run in the sandbox.
+- Commit messages should say what the user can now do.
